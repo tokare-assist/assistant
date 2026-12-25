@@ -97,8 +97,8 @@ def build(t, chats, limit_chats=40):
             "input_schema": {"type": "object", "properties": {k: {"type": "array", "items": {"type": "string"}} for k in keys}}}
     resp = anthropic.Anthropic().messages.create(
         model=MODEL, max_tokens=4000, system=PERSONA_SYSTEM, tools=[tool],
-        tool_choice={"type": "tool", "name": "submit_knowledge"},
-        messages=[{"role": "user", "content": text}])
+        tool_choice={"type": "auto"},
+        messages=[{"role": "user", "content": text + "\n\n結果は必ず submit_knowledge ツールで提出してください。"}])
     use = next((b for b in resp.content if b.type == "tool_use"), None)
     auto = use.input if use and isinstance(use.input, dict) else {}
     auto = {k: [str(x) for x in v if isinstance(x, str) and not re.search(r"[{}\[\]]", x)]

@@ -361,13 +361,13 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
   const call = async (withPhoto) => {
     const content = [];
     if (withPhoto && photo) content.push({ type: "image", source: { type: "url", url: photo } });
-    content.push({ type: "text", text });
+    content.push({ type: "text", text: text + "\n\n答えは必ず submit_drafts ツールで返してください。" });
     return fetch("https://api.anthropic.com/v1/messages", {
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",
       headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: ctx.model || "claude-sonnet-5-5", max_tokens: 1500, system,
-        tools: [DRAFT_TOOL], tool_choice: { type: "tool", name: "submit_drafts" },
+        tools: [DRAFT_TOOL], tool_choice: { type: "auto" },
         messages: [{ role: "user", content }] }),
     });
   };
@@ -380,7 +380,9 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
     if (r.status === 401) throw new Error("Claude の API キーが使えません。キーを作り直して設定し直してください");
     if (r.status === 429) throw new Error("Claude の利用上限に当たりました。少し待つか、上限を上げてください");
     if (r.status === 529 || r.status >= 500) throw new Error("Claude が混み合っています。少し待ってもう一度押してください");
-    throw new Error(`Claude からエラーが返りました(${r.status})。もう一度押してください`);
+    let why = "";
+    try { why = JSON.parse(t).error.message || ""; } catch (e) {}
+    throw new Error(`Claude からエラーが返りました(${r.status} ${why.slice(0, 120)})`);
   }
   const data = await r.json();
   const use = data.content.find((b) => b.type === "tool_use");

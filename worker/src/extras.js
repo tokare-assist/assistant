@@ -71,8 +71,8 @@ export async function fitScore(env, { text, prefs }) {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model: "claude-haiku-5-5", max_tokens: 200, system, tools: [FIT_TOOL], tool_choice: { type: "tool", name: "submit_fit" },
-      messages: [{ role: "user", content: `## 本人の好み\n${prefs || "(特になし)"}\n\n## 相手のプロフィール\n${String(text || "").slice(0, 3000)}` }],
+      model: "claude-haiku-5-5", max_tokens: 200, system, tools: [FIT_TOOL], tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: `## 本人の好み\n${prefs || "(特になし)"}\n\n## 相手のプロフィール\n${String(text || "").slice(0, 3000)}\n\n採点は必ず submit_fit ツールで返してください。` }],
     }),
   });
   if (!r.ok) throw new Error(`Claude API ${r.status}`);

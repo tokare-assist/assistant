@@ -137,7 +137,7 @@ def parse_drafts(raw):
 def _call(system, content, max_tokens=1500):
     resp = anthropic.Anthropic().messages.create(
         model=MODEL, max_tokens=max_tokens, system=system, tools=[DRAFT_TOOL],
-        tool_choice={"type": "tool", "name": "submit_drafts"}, messages=[{"role": "user", "content": content}])
+        tool_choice={"type": "auto"}, messages=[{"role": "user", "content": content}])
     use = next((b for b in resp.content if b.type == "tool_use"), None)
     if use:
         return parse_drafts(use.input)
