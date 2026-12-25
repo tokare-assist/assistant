@@ -166,7 +166,7 @@ export async function assistApi(req, env, url) {
       return json({ drafts: await makeDrafts(env, body) });
     } catch (e) {
       const msg = /abort|timeout/i.test(`${e.name} ${e.message}`) ? "時間がかかりすぎました。もう一度押してください"
-        : /[ぁ-んァ-ン]/.test(e.message || "") ? e.message : "うまく作れませんでした。もう一度押してください";
+        : /[ぁ-んァ-ン]/.test(e.message || "") ? e.message : "うまく作れませんでした(" + String(e.message || e).slice(0, 80) + ")。もう一度押してください";
       return json({ error: msg }, 500);
     }
   }
@@ -373,7 +373,15 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
   };
   let r = await call(true);
   if (r.status === 400 && photo) r = await call(false); // 写真が読めないときは文章だけで
-  if (!r.ok) throw new Error(`Claude API ${r.status}`);
+  if (!r.ok) {
+    const t = await r.text().catch(() => "");
+    console.log("Claude API error", r.status, t.slice(0, 300));
+    if (/credit balance/i.test(t)) throw new Error("Claude の残高が足りません。console.anthropic.com の Billing でチャージしてください");
+    if (r.status === 401) throw new Error("Claude の API キーが使えません。キーを作り直して設定し直してください");
+    if (r.status === 429) throw new Error("Claude の利用上限に当たりました。少し待つか、上限を上げてください");
+    if (r.status === 529 || r.status >= 500) throw new Error("Claude が混み合っています。少し待ってもう一度押してください");
+    throw new Error(`Claude からエラーが返りました(${r.status})。もう一度押してください`);
+  }
   const data = await r.json();
   const use = data.content.find((b) => b.type === "tool_use");
   const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
