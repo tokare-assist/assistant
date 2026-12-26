@@ -29,7 +29,10 @@
     // 下のツールバーの裏まで届くように、画面いっぱいの高さ(100lvh)にする(inset:0 だとツールバーの上で切れる)
     frame.style.cssText = "position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;pointer-events:none;z-index:2147483646;"
       + "box-shadow:inset 0 0 0 3px #C9A45C,inset 0 0 14px 2px rgba(201,164,92,.55);"
-      + "border-radius:0;animation:taGlow 3s ease-in-out infinite";
+      + "border-radius:0;animation:taGlow 3s ease-in-out infinite;"
+      // iPhone は画面いちばん下の帯(ホームバーのところ)にページの絵を出せないので、下の辺は描かず、左右の線を下に向かって消していく
+      + "-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 140px),transparent calc(100% - 40px));"
+      + "mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 140px),transparent calc(100% - 40px))";
     const st = document.createElement("style");
     st.textContent = "@keyframes taGlow{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){#ta-frame{animation:none!important}}";
     document.head.appendChild(st);
