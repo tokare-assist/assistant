@@ -162,6 +162,36 @@
   }
   loadState().then(() => { updateBanner(); learnOverlay(); });
 
+  // ---------- トーク画面の左上「戻る」を確実に効かせる ----------
+  // トーカレのトーク画面はスクロールの部品(iScroll)が指の動きを先に取るので、戻るのタップが拾われにくい。
+  // ボタンはそのまま(見た目も位置も変えない)で、指を離した瞬間にメッセージ一覧へ1回だけ移る。
+  // 戻り先は「一覧」と決め打ち(history.back を使わない)なので、二重に戻ることはない
+  function fixBack() {
+    const a = document.querySelector('.headerBarLeft a[href="/friend/index"]');
+    if (!a || a.dataset.taBack) return;
+    a.dataset.taBack = "1";
+    a.style.touchAction = "manipulation";
+    let going = false, sx = 0, sy = 0, st = 0;
+    const go = (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      if (going) return;
+      going = true;
+      a.style.opacity = "0.4"; // 押せたことがわかるように
+      location.assign("/friend/index");
+    };
+    a.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+    a.addEventListener("touchend", (e) => {
+      const t = e.changedTouches[0];
+      // 指が大きく動いた(スクロールやピンチのつもり)ときや、長押しは戻らない
+      if (e.touches.length || Math.hypot(t.clientX - sx, t.clientY - sy) > 12 || Date.now() - st > 800) return;
+      go(e);
+    }, { passive: false });
+    a.addEventListener("click", go);
+    // 戻るで前の画面がそのまま出てきたとき(ページの記憶)にまた押せるように
+    window.addEventListener("pageshow", () => { going = false; a.style.opacity = ""; });
+  }
+  if (/^\/friend\/chat\//.test(path)) { fixBack(); setTimeout(fixBack, 1500); }
+
   // ---------- 導入直後の学習(「学習中 ◯%」の画面。終わるまで AI の機能は休み) ----------
   const LEARN_TIPS = ["文体と語尾のクセ", "絵文字の使い方", "メッセージの長さ", "よく使う言い回し", "デートに誘うタイミング", "集合時間やお店の好み", "趣味や話題"];
   let learnPoll = null, learnMini = false;
