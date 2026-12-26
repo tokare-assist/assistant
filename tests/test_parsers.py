@@ -262,3 +262,13 @@ def test_login_by_hand_gives_up(monkeypatch):
     with pytest.raises(RuntimeError):
         t._login_by_hand()
     assert "login_wait" not in store
+
+
+def test_official_notice_skipped(monkeypatch):
+    """東カレデート公式のお知らせは公式とみなし、開かない"""
+    from bot import check
+    from bot.toukare import is_official
+    assert is_official({"name": "東カレデート事務局", "age": "", "sub": "", "last": "お知らせ"})
+    assert not is_official({"name": "さくら", "age": "27", "sub": "会社員", "last": "よろしく"})
+    monkeypatch.setattr(check.state, "get", lambda k, d=None: {"enabled": {"7": True}}.get(k, d))
+    assert check._safe([{"id": "7", "last": "x", "official": True}]) == []

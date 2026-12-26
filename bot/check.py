@@ -67,7 +67,7 @@ def full_learn_run(t, limit=200, want=100):
     state.put("learn_progress", prog)
     try:
         allc = t.chat_list(limit=limit)
-        ok = [c for c in allc if not c.get("unread")]
+        ok = [c for c in allc if not c.get("unread") and not c.get("official")]
         prog.update(total=len(ok), skipped=len(allc) - len(ok))
         state.put("learn_progress", prog)
         seen = state.get("known_last", {}) or {}
@@ -97,6 +97,8 @@ def _safe(chats):
         last = c.get("last", "") or ""
         b = _NORM.sub("", last)[:20]
         a = _NORM.sub("", known.get(c["id"], "") or "")
+        if c.get("official"):
+            continue  # 公式のお知らせは開かない・学ばない
         if c.get("unread") and not enabled.get(c["id"]):
             continue  # 未読がある人は開かない(開くと既読がつく)
         if enabled.get(c["id"]) or "メッセージ交換を始めましょう" in last or (a and b and b in a):

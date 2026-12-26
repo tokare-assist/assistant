@@ -226,6 +226,7 @@ export async function trackMatches(env, chats) {
   for (const c of chats) {
     if (known.has(c.id)) continue;
     known.add(c.id);
+    if (c.official) continue; // 公式のお知らせはマッチではない
     if (first) continue; // 初回は今いる人を覚えるだけ
     log[c.id] = { at: Date.now(), sent: false };
     added++;

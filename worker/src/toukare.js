@@ -72,6 +72,7 @@ export function sameLast(known, listLast) {
   return a.startsWith(head) || a.endsWith(head) || a.includes(head);
 }
 export function safeToOpen(c, enabled, known) {
+  if (c.official) return false; // 公式のお知らせは開かない
   if (enabled && enabled[c.id]) return true;
   if (c.unread) return false; // 未読がある人は開かない(開くと既読がつく)
   if (/メッセージ交換を始めましょう/.test(c.last || "")) return true;
@@ -92,6 +93,10 @@ export function rowUnread(row) {
   if (/badge|unread|font-weight:\s*bold|<b>|<strong/i.test(row)) return true;
   return /<(p|span|div)[^>]*>\s*\d{1,3}\s*<\/\1>/.test(row);
 }
+
+// 東カレデート公式からのお知らせ(実在の相手ではない)。返信も学習もしない
+export const OFFICIAL = /東カレ|東京カレンダー|運営|事務局|公式|お知らせ|サポート|カスタマー/;
+export const isOfficial = (c) => OFFICIAL.test(c.name || "") || (!c.age && !c.sub && !/メッセージ交換を始めましょう/.test(c.last || ""));
 
 export function parseChatList(html) {
   const rows = {};
@@ -116,6 +121,7 @@ export function parseChatList(html) {
       id, name: nm ? nm[1] : spans[0] || id, age: nm ? nm[2] : "", sub: spans[1] || "", when: spans[2] || "",
       last: divs[divs.length - 1] || "", icon: icons[id] || "", unread: rowUnread(rows[id] || ""),
     });
+    out[out.length - 1].official = isOfficial(out[out.length - 1]);
   }
   return out;
 }

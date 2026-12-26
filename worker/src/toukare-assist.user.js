@@ -343,6 +343,8 @@
       a.dataset.ta = "1";
       const pid = (a.getAttribute("href").match(/chat\/(\d+)/) || [])[1];
       if (!pid) return;
+      // 東カレデート公式からのお知らせには AI のスイッチを出さない(返信しない相手)
+      if (/東カレ|東京カレンダー|運営|事務局|公式|お知らせ|サポート|カスタマー/.test(span.textContent) || !/\d+歳/.test(span.textContent)) return;
       const pill = document.createElement("span");
       const paint = () => {
         const on = !!state.enabled[pid];

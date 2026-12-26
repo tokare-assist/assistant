@@ -47,3 +47,12 @@ test("未読がある人は、AIオフなら本人が見た文と同じでも開
   assert.equal(safeToOpen(c, { 1: true }, {}), true);
   assert.equal(safeToOpen({ ...c, unread: false }, {}, { 1: "よろしくお願いします！" }), true);
 });
+
+test("東カレデート公式のお知らせは公式とみなし、開かない・返さない", async () => {
+  const { isOfficial } = await import("../src/toukare.js");
+  assert.equal(isOfficial({ name: "東カレデート事務局", age: "", sub: "", last: "キャンペーンのお知らせ" }), true);
+  assert.equal(isOfficial({ name: "運営", age: "", sub: "", last: "x" }), true);
+  assert.equal(isOfficial({ name: "さくら", age: "27", sub: "会社員", last: "よろしく" }), false);
+  assert.equal(isOfficial({ name: "あや", age: "", sub: "", last: "メッセージ交換を始めましょう" }), false);
+  assert.equal(safeToOpen({ id: "9", official: true, last: "x" }, { 9: true }, { 9: "x" }), false);
+});

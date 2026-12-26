@@ -173,7 +173,7 @@ export async function precompute(env) {
   await trackMatches(env, chats).catch(() => 0);
   const enabled = await getJSON(env, "enabled", {});
   // AIオンの人を、新着がありそうな人(一覧の最後の文が変わった人)を先に、残りは回ごとに順番を回して見る
-  const onList = chats.filter((c) => enabled[c.id]);
+  const onList = chats.filter((c) => enabled[c.id] && !c.official); // 公式のお知らせには返さない
   const kl = (await getJSON(env, "known_last", {})) || {};
   const plan = (await getJSON(env, "auto_reply", {})) || {};
   // 1) 送る時刻が来た人 2) 新着がありそうな人 3) 残りを回ごとに順番に

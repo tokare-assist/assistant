@@ -16,6 +16,14 @@ STORAGE_KEY = "session_storage"
 # ---------- 画面の読み取り(ブラウザなしでテストできる純粋な関数) ----------
 
 _ROW_TAG = re.compile(r"<[a-z]+[^>]*>")
+OFFICIAL = re.compile(r"東カレ|東京カレンダー|運営|事務局|公式|お知らせ|サポート|カスタマー")
+
+
+def is_official(c):
+    """東カレデート公式からのお知らせ(実在の相手ではない)。返信も学習もしない"""
+    if OFFICIAL.search(c.get("name") or ""):
+        return True
+    return not c.get("age") and not c.get("sub") and "メッセージ交換を始めましょう" not in (c.get("last") or "")
 
 
 def row_unread(row_html):
@@ -71,6 +79,7 @@ def parse_chat_list(html):
                 c["unread"] = True
     for c in chats:
         c.pop("_sig", None)
+        c["official"] = is_official(c)
     return chats
 
 

@@ -144,3 +144,13 @@ test("学習が1時間たっても終わらないときは、止まったとみ�
 });
 
 test.after(() => { Date.now = realNow; });
+
+test("公式のお知らせは、AIオンになっていても返信しない", async () => {
+  const start = NOW;
+  const chats = { 7: { name: "東カレデート事務局", messages: [msg("them", "年末キャンペーンのお知らせ", 30 * MIN)] } };
+  const { env, srv } = setup({ enabled: { 7: true }, chats });
+  await precompute(env); NOW += 2 * H; await precompute(env);
+  assert.equal(srv.log.posted.length, 0);
+  assert.deepEqual(srv.log.opened, []);
+  NOW = start;
+});
