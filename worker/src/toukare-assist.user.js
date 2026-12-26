@@ -26,13 +26,14 @@
   try {
     const frame = document.createElement("div");
     frame.id = "ta-frame";
-    // 下のツールバーの裏まで届くように、画面いっぱいの高さ(100lvh)にする(inset:0 だとツールバーの上で切れる)
-    frame.style.cssText = "position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;pointer-events:none;z-index:2147483646;"
-      + "box-shadow:inset 0 0 0 3px #C9A45C,inset 0 0 14px 2px rgba(201,164,92,.55);"
-      + "border-radius:0;animation:taGlow 3s ease-in-out infinite;"
-      // iPhone は画面いちばん下の帯(ホームバーのところ)にページの絵を出せないので、下の辺は描かず、左右の線を下に向かって消していく
-      + "-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - min(140px, 25%)),transparent calc(100% - 40px));"
-      + "mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - min(140px, 25%)),transparent calc(100% - 40px))";
+    // どの端末でも同じ見え方になるよう、線は画面の上側だけに描く。
+    // 下のツールバーやホームバーの幅は端末ごとに違うので、そこには届かせない(高さは「ツールバーを除いた画面」の70%)。
+    // 左右の線は途中から下に向かってすっと消える。
+    frame.style.cssText = "position:fixed;top:0;left:0;right:0;height:70vh;height:70svh;pointer-events:none;z-index:2147483646;"
+      + "box-shadow:inset 0 3px 0 0 #C9A45C,inset 3px 0 0 0 #C9A45C,inset -3px 0 0 0 #C9A45C,inset 0 14px 14px -10px rgba(201,164,92,.55);"
+      + "animation:taGlow 3s ease-in-out infinite;"
+      + "-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 50%,transparent 100%);"
+      + "mask-image:linear-gradient(to bottom,#000 0,#000 50%,transparent 100%)";
     const st = document.createElement("style");
     st.textContent = "@keyframes taGlow{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){#ta-frame{animation:none!important}}";
     document.head.appendChild(st);
