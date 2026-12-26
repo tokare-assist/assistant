@@ -315,7 +315,9 @@ ${task}`;
 }
 
 // 1案 = 送る順のメッセージの配列(1〜3通)
-const parts = (d) => (Array.isArray(d) ? d : [d]).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()).slice(0, 3);
+// 「｜」で区切って1つの文字列に入れてきた場合も、別々のメッセージに分ける(｜がそのまま送られないように)
+const parts = (d) => (Array.isArray(d) ? d : [d]).filter((x) => typeof x === "string" && x.trim())
+  .flatMap((x) => x.split(/\s*[｜|]\s*/)).map((x) => x.trim()).filter(Boolean).slice(0, 3);
 
 // 返信案は「道具(tool)」として受け取る = 必ず決まった形の JSON で返ってくる
 export const DRAFT_TOOL = {
@@ -448,7 +450,7 @@ export async function makeNudge(env, partner, messages, past = []) {
   return drafts[0] || null;
 }
 
-export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh }) {
+export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh, model }) {
   if (!fresh) {
     const hit = await cachedDrafts(env, pid, messages);
     if (hit) return hit;
@@ -471,7 +473,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",
       headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: ctx.model || "claude-sonnet-5-5", max_tokens: 1500, system,
+      body: JSON.stringify({ model: model || ctx.model || "claude-sonnet-5-5", max_tokens: 1500, system,
         tools: [DRAFT_TOOL], tool_choice: { type: "auto" },
         messages: [{ role: "user", content }] }),
     });
