@@ -35,12 +35,13 @@ export async function refreshList(env) {
 }
 
 // 送信: 1通ずつ直接投稿(数秒)。失敗したら false
-export async function fastSend(env, pid, parts) {
+export async function fastSend(env, pid, parts, { learn = true } = {}) {
   for (let i = 0; i < parts.length; i++) {
     if (i) await new Promise((r) => setTimeout(r, 1500));
     if (!(await sendMessage(env, pid, parts[i]))) return i === 0 ? false : "partial";
   }
-  // 自分の送った文章も文体見本に
+  // 自分の送った文章も文体見本に(AI が自動で送った分は入れない: 自分の真似を学ばないように)
+  if (!learn) return true;
   const samples = await getJSON(env, "style_samples", []);
   const s = parts.join(" ｜ ");
   if (!samples.includes(s)) await putJSON(env, "style_samples", [...samples, s].slice(-200));
@@ -209,7 +210,7 @@ export async function precompute(env) {
         const past = (await getJSON(env, `nudge_sent:${c.id}`, [])) || [];
         const parts = texts && texts.length ? [texts[nc]] : await makeNudge(env, c, page.messages, past);
         if (!parts || !parts.length) return;
-        if (await fastSend(env, c.id, parts)) {
+        if (await fastSend(env, c.id, parts, { learn: false })) {
           await putJSON(env, `nudge_sent:${c.id}`, [...past, ...parts].slice(-10));
           known[c.id] = parts[parts.length - 1];
           auto[c.id] = { day: prev.day, n: prev.n, nc: nc + 1 };
@@ -237,7 +238,7 @@ export async function precompute(env) {
       if ((a.n || 0) >= AUTO_DAY_CAP) return;
       const parts = drafts && drafts[0];
       if (!parts || !parts.length) { a.err = "返信案が空"; return; }
-      const ok = await fastSend(env, c.id, parts);
+      const ok = await fastSend(env, c.id, parts, { learn: false });
       if (ok) {
         a.n = (a.n || 0) + 1;
         a.key = "sent:" + key;

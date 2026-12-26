@@ -218,6 +218,22 @@ class Toukare:
         time.sleep(1)
         return parse_chat(self.page.content())
 
+    def my_profile(self):
+        """自分のプロフィール(編集ページの入力欄の文字)。学習の材料が少ない新しい人でも、ここから趣味などを拾える。"""
+        try:
+            return self.page.evaluate(
+                """async () => {
+                    const r = await fetch('/account/edit');
+                    if (!r.ok) return '';
+                    const d = new DOMParser().parseFromString(await r.text(), 'text/html');
+                    const vals = [...d.querySelectorAll('textarea, input[type=text], select')]
+                      .map(e => e.tagName === 'SELECT' ? (e.selectedOptions[0] || {}).textContent : e.value)
+                      .map(v => (v || '').trim()).filter(v => v && v.length < 2000);
+                    return vals.join('\n').slice(0, 4000);
+                }""")
+        except Exception:
+            return ""
+
     def profile(self, pid):
         js = self.page.evaluate(
             """async (id) => {

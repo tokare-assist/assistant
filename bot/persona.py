@@ -27,7 +27,8 @@ SECTIONS = [
 ]
 
 PERSONA_SYSTEM = """あなたは、マッチングアプリでの本人のメッセージを分析して「本人のナレッジ」を作るアシスタントです。
-材料は本人が実際に送ったメッセージ(と、その直前の相手の発言)だけです。
+材料は本人が実際に送ったメッセージ(と、その直前の相手の発言)と、本人のプロフィールです。
+メッセージが少ないときは、プロフィールから基本情報・趣味・休日などを拾ってください。
 
 守ること:
 - 本人が書いたことだけを書く。推測で埋めない。はっきりしないものは書かない。
@@ -61,7 +62,26 @@ def _pairs(chat_msgs):
     return out
 
 
-def _stats(pairs):
+INVITE = re.compile(r"日程|空いて|あいて|候補日|何日|いつ頃|いつごろ|ご飯行|飲みに行|お茶し|行きましょう|行きません|行こう")
+
+
+def _rally(chats_pairs):
+    """誘うまでに、自分が何回送ったか(相手ごと)の中央値。誘った会話だけで数える"""
+    counts = []
+    for pairs in chats_pairs:
+        n = 0
+        for _, run in pairs:
+            n += 1
+            if any(INVITE.search(t) for t in run):
+                counts.append(n)
+                break
+    if not counts:
+        return ""
+    counts.sort()
+    return f" / 誘うまでのやり取り 中央値{counts[len(counts) // 2]}往復({len(counts)}人で計測)"
+
+
+def _stats(pairs, rally=""):
     msgs = [t for _, run in pairs for t in run]
     if not msgs:
         return "(データなし)"
@@ -71,18 +91,24 @@ def _stats(pairs):
     excl = sum(1 for t in msgs if "！" in t or "!" in t) / len(msgs)
     return (f"メッセージ数 {len(msgs)} / 1通の長さ 中央値{lens[len(lens) // 2]}字"
             f"(短め25%: {lens[len(lens) // 4]}字, 長め25%: {lens[len(lens) * 3 // 4]}字) / "
-            f"連投する割合 {multi:.0%} / 絵文字を含む割合 {emoji:.0%} / 「！」を含む割合 {excl:.0%}")
+            f"連投する割合 {multi:.0%} / 絵文字を含む割合 {emoji:.0%} / 「！」を含む割合 {excl:.0%}{rally}")
 
 
 def build(t, chats, limit_chats=40):
     """t: Toukare。直近の会話から本人のナレッジを作って保存する。"""
-    pairs = []
+    # AI が自動で送った文は学習に使わない(自分の真似を自分で学ぶのを防ぐ)
+    ai = {re.sub(r"\s", "", p) for e in (state.get("auto_log", []) or []) for p in (e.get("parts") or [])}
+    pairs, per_chat = [], []
     for c in chats[:limit_chats]:
         try:
-            pairs += _pairs(t.chat(c["id"]))
+            ps = [(prev, [m for m in run if re.sub(r"\s", "", m) not in ai]) for prev, run in _pairs(t.chat(c["id"]))]
+            ps = [(prev, run) for prev, run in ps if run]
+            pairs += ps
+            per_chat.append(ps)
         except Exception:
             continue
-    if len(pairs) < 5:
+    my = t.my_profile() if hasattr(t, "my_profile") else ""
+    if len(pairs) < 5 and not my:
         return None
     lines, total = [], 0
     for prev, run in pairs[-300:]:
@@ -91,7 +117,9 @@ def build(t, chats, limit_chats=40):
         if total > 24000:
             break
         lines.append(line)
-    text = f"# 数字で見た文体\n{_stats(pairs)}\n\n{_choices_text()}# 本人の送ったメッセージ(直前の相手の発言つき。「｜」は連投の区切り)\n" + "\n\n".join(lines)
+    rally = _rally(per_chat)
+    text = (f"# 本人のプロフィール\n{my or '(なし)'}\n\n# 数字で見た文体\n{_stats(pairs, rally)}\n\n{_choices_text()}"
+            "# 本人の送ったメッセージ(直前の相手の発言つき。「｜」は連投の区切り)\n" + ("\n\n".join(lines) or "(まだ少ない)"))
     keys = [k for k, _, _ in SECTIONS]
     tool = {"name": "submit_knowledge", "description": "本人のナレッジを項目ごとに提出する",
             "input_schema": {"type": "object", "properties": {k: {"type": "array", "items": {"type": "string"}} for k in keys}}}
@@ -109,7 +137,7 @@ def build(t, chats, limit_chats=40):
     know = merge(get_knowledge(), auto)
     state.put("knowledge", know)
     persona = {"updated": datetime.datetime.now(JST).strftime("%m/%d %H:%M"),
-               "messages": sum(len(r) for _, r in pairs), "stats": _stats(pairs)}
+               "messages": sum(len(r) for _, r in pairs), "stats": _stats(pairs, rally)}
     state.put("persona", persona)
     state.put("choice_examples", _examples())
     return persona

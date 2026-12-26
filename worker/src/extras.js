@@ -273,7 +273,7 @@ export async function trackMatches(env, chats) {
         const profile = await fetchProfile(env, c.id);
         const line = await makeOpenerLine(env, c, profile).catch(() => "");
         const parts = line ? [opener, line] : [opener];
-        if (await fastSend(env, c.id, parts)) {
+        if (await fastSend(env, c.id, parts, { learn: false })) {
           v.sent = true;
           v.auto = true;
           ready.delete(c.id);

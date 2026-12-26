@@ -134,6 +134,10 @@ export async function assistApi(req, env, url) {
     const r = await (await import("./autolog.js")).commentToRule(env, String(id || ""), String(comment || ""));
     return json(r || { error: "not found" });
   }
+  if (url.pathname === "/assist/autolog/backfill" && req.method === "POST") {
+    const { since } = await req.json();
+    return json({ added: await (await import("./autolog.js")).backfillAutoLog(env, Number(since) || 0) });
+  }
   if (url.pathname === "/assist/autotexts") {
     return json({ texts: await (await import("./autolog.js")).autoTexts(env, url.searchParams.get("pid") || "") });
   }

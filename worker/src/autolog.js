@@ -107,3 +107,51 @@ for (const f of document.querySelectorAll("form.c")) f.addEventListener("submit"
 }</script></body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
+
+// これまでに自動で送った分を、残っている記録からさかのぼって一覧に足す(1回だけ使う)。
+// 手がかり: 追いメッセージの記録 / 自動返信に使った返信案(1日残る) / 自動送信のときに文体見本へ足した「｜」区切りの文
+export async function backfillAutoLog(env, since) {
+  const { fetchChat } = await import("./toukare.js");
+  const enabled = (await getJSON(env, "enabled", {})) || {};
+  const chats = ((await getJSON(env, "chats", [])) || []).filter((c) => enabled[c.id]);
+  const samples = (await getJSON(env, "style_samples", [])) || [];
+  const multi = new Set(samples.filter((s) => s.includes(" ｜ ")).flatMap((s) => s.split(" ｜ ").map((x) => x.replace(/\s/g, ""))));
+  const log = (await getJSON(env, "auto_log", [])) || [];
+  const have = new Set(log.flatMap((e) => (e.parts || []).map((p) => e.pid + ":" + p.replace(/\s/g, ""))));
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const at = (m) => {
+    const d = m.date || "", tm = (m.time || "").match(/(\d{1,2}):(\d{2})/);
+    let y = now.getUTCFullYear(), mo = now.getUTCMonth() + 1, da = now.getUTCDate();
+    const mm = d.match(/(?:(\d{4})[/年])?(\d{1,2})[/月](\d{1,2})/);
+    if (/昨日/.test(d)) { const t = new Date(now.getTime() - 86400e3); y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; da = t.getUTCDate(); }
+    else if (mm && !/今日/.test(d)) { y = mm[1] ? +mm[1] : y; mo = +mm[2]; da = +mm[3]; }
+    return Date.UTC(y, mo - 1, da, tm ? +tm[1] : 0, tm ? +tm[2] : 0) - 9 * 3600e3;
+  };
+  const add = [];
+  for (const c of chats.slice(0, 30)) {
+    const nudges = new Set(((await getJSON(env, `nudge_sent:${c.id}`, [])) || []).map((x) => x.replace(/\s/g, "")));
+    let cache = null;
+    try { cache = JSON.parse((await env.KV.get(`draft_cache:${c.id}`)) || "null"); } catch (e) {}
+    const cached = new Set(((cache && cache.drafts && cache.drafts[0]) || []).map((x) => x.replace(/\s/g, "")));
+    const page = await fetchChat(env, c.id).catch(() => null);
+    if (!page) continue;
+    const real = page.messages.filter((m) => m.from !== "system");
+    let prev = "";
+    for (const m of real) {
+      if (m.from === "them") { prev = String(m.text || "").slice(0, 200); continue; }
+      const n = String(m.text || "").replace(/\s/g, "");
+      if (!n || at(m) < since || have.has(c.id + ":" + n)) continue;
+      const kind = nudges.has(n) ? "nudge" : (cached.has(n) || multi.has(n)) ? "reply" : null;
+      if (!kind) continue;
+      have.add(c.id + ":" + n);
+      add.push({ id: "b" + at(m).toString(36) + add.length, at: at(m), pid: c.id, name: c.name, kind, parts: [m.text], prev });
+    }
+  }
+  const merged = [...log, ...add].sort((a, b) => b.at - a.at).slice(0, 150);
+  await env.KV.put("auto_log", JSON.stringify(merged));
+  // 文体見本から、AI が自動で送った文を取り除く(自分の真似を学ばないように)
+  const ai = new Set(merged.flatMap((e) => (e.parts || []).map((p) => p.replace(/\s/g, ""))));
+  const clean = samples.filter((s) => !s.split(" ｜ ").every((p) => ai.has(p.replace(/\s/g, ""))));
+  if (clean.length !== samples.length) await env.KV.put("style_samples", JSON.stringify(clean));
+  return add.length;
+}
