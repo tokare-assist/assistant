@@ -97,6 +97,15 @@ export async function assistApi(req, env, url) {
     const ok = await profileDisclosed(env, true);
     return json({ ok, lines: (await profileAiLines(env)) || [] });
   }
+  // マッチ直後に自動で送る挨拶文(空にすると自動の1通目は止まる)
+  if (url.pathname === "/assist/opener") {
+    if (req.method === "POST") {
+      const { text } = await req.json();
+      if (text && String(text).trim()) await env.KV.put("opener_text", String(text).trim().slice(0, 300));
+      else await env.KV.delete("opener_text");
+    }
+    return json({ text: (await env.KV.get("opener_text")) || "" });
+  }
   if (url.pathname === "/assist/stats") return statsPage(env, url);
 
   if (url.pathname === "/assist/event" && req.method === "POST") {
@@ -381,6 +390,29 @@ const NUDGE_SYSTEM = `あなたは、マッチングアプリ「東カレデー�
 - 過去に送った追いメッセージと似た言い回しにしない。
 - 本人の事実(予定・仕事など)を勝手に作らない。
 - 答えは必ず submit_drafts ツールで、案は1つだけ返す。`;
+
+// マッチ直後の1通目のあとに添える、相手のプロフィールに触れた一言
+export async function makeOpenerLine(env, partner, profile) {
+  const samples = (await getJSON(env, "style_samples", [])) || [];
+  const text = `# 相手のプロフィール\n${String(profile || "").slice(0, 2500) || "(なし)"}\n\n`
+    + `# 自分の普段のメッセージ(文体見本)\n${samples.slice(-20).map((x) => "- " + x).join("\n") || "(まだなし)"}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(20000),
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 300,
+      system: "マッチングアプリ「東カレデート」で、男性本人がマッチ直後に送る挨拶(「マッチ嬉しいです。名前と言います。よろしくお願いします！」)のすぐあとに続ける一言を作ります。"
+        + "相手のプロフィールの具体的な内容(趣味・好きなもの・休日など)に1つだけ触れて、気軽に答えられる短い質問で終わる1文にします。"
+        + "本人の普段の口調と絵文字の使い方を真似ます。名乗りや挨拶は繰り返さない。本人の事実を勝手に作らない。"
+        + "答えは必ず submit_drafts ツールで、1案・1通だけ返す。",
+      tools: [DRAFT_TOOL], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text }] }),
+  });
+  if (!r.ok) return "";
+  const data = await r.json();
+  const use = data.content.find((b) => b.type === "tool_use");
+  const d = use ? parseDrafts(use.input) : [];
+  return (d[0] && d[0][0]) || "";
+}
 
 // 返信が止まっている相手への追いメッセージ案(1案)
 export async function makeNudge(env, partner, messages, past = []) {

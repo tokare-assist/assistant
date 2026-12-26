@@ -1,7 +1,8 @@
 // いいね関連の追加機能: AI相性チェック / 成績の記録と表示 / 毎晩のクラウド自動いいね / 新しいマッチの検出
 import { getKnowledge } from "./knowledge.js";
 import { fetchChat, fetchProfile, tk, loggedOut, safeToOpen } from "./toukare.js";
-import { makeDrafts, cachedDrafts } from "./assist.js";
+import { makeDrafts, cachedDrafts, makeOpenerLine } from "./assist.js";
+import { fastSend } from "./fast.js";
 
 const getJSON = async (env, key, def = null) => {
   const v = await env.KV.get(key);
@@ -179,7 +180,7 @@ export async function cloudTick(env) {
 }
 
 // ---------- 新しいマッチ: 一覧に初めて出た人を記録し、1通目の案を先に作っておく ----------
-const MAX_FIRST = 2;
+const MAX_FIRST = 4;
 export async function trackMatches(env, chats) {
   const knownBefore = (await getJSON(env, "known_chats", null)) || [];
   const known = new Set(knownBefore);
@@ -218,6 +219,24 @@ export async function trackMatches(env, chats) {
         v.sent = true;
         ready.delete(c.id);
         continue;
+      }
+      // マッチ直後の1通目を自動で送る(決まった挨拶 + プロフィールに触れた一言)。
+      // 挨拶文が設定されていて、プロフィールで AI に手伝ってもらっていると伝えている場合だけ。
+      const opener = await env.KV.get("opener_text");
+      const told = ((await getJSON(env, "profile_ai", null)) || {}).ok;
+      if (opener && told && !real.length) {
+        const profile = await fetchProfile(env, c.id);
+        const line = await makeOpenerLine(env, c, profile).catch(() => "");
+        const parts = line ? [opener, line] : [opener];
+        if (await fastSend(env, c.id, parts)) {
+          v.sent = true;
+          v.auto = true;
+          ready.delete(c.id);
+          knownLast[c.id] = parts[parts.length - 1];
+          await putJSON(env, "known_last", knownLast);
+          await bump(env, { opener: 1 });
+          continue;
+        }
       }
       if (!(await cachedDrafts(env, c.id, page.messages))) {
         const profile = await fetchProfile(env, c.id);
