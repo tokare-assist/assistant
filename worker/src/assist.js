@@ -83,8 +83,8 @@ export async function assistApi(req, env, url) {
       profileAi: !!((await getJSON(env, "profile_ai", null)) || {}).ok,
       // 自動返信の予定(ゲージ用): pid → { from, at, kind }
       auto: Object.fromEntries(Object.entries((await getJSON(env, "auto_reply", {})) || {})
-        .filter(([, a]) => a && a.at && a.from && !a.wait)
-        .map(([pid, a]) => [pid, { from: a.from, at: a.at, kind: a.nudgeFor ? "nudge" : "reply" }])),
+        .filter(([, a]) => a && a.at && !a.wait)
+        .map(([pid, a]) => [pid, { from: a.from || a.at - 3600e3, at: a.at, kind: a.nudgeFor ? "nudge" : "reply" }])),
       nudge: await getJSON(env, "nudge_ids", []),
       updated: await getJSON(env, "chats_updated", ""),
       fresh: await getJSON(env, "first_ready", []),
