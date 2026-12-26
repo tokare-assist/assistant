@@ -58,7 +58,7 @@ NUDGE_HOURS_JST = {12, 21}  # 追いメッセージ案を出す時間帯(手動�
 _NORM = re.compile(r"\s|…|\.\.\.")
 
 
-def full_learn_run(t, limit=100):
+def full_learn_run(t, limit=150, want=60):
     """導入直後の学習。進み具合を learn_progress に書き、トーカレの画面に「学習中 ◯%」を出す。
     学習中は自動送信・返信案を止める(中途半端なナレッジで送らないため)。"""
     import time as _t
@@ -77,7 +77,8 @@ def full_learn_run(t, limit=100):
             if i % 5 == 0 or i == len(ok):
                 state.put("learn_progress", prog)
 
-        persona.build(t, ok, limit_chats=limit, seen=seen, progress=step)
+        # 1通目だけで終わった人は学ぶことが少ないので、やり取りが続いた人を want 人集めたら終わり(最大 limit 人まで開く)
+        persona.build(t, ok, limit_chats=limit, seen=seen, progress=step, want=want)
         state.put("known_last", seen)
         state.put("full_learned", True)
     finally:

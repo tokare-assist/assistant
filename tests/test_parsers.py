@@ -184,7 +184,7 @@ def test_full_learn_progress(monkeypatch):
     class T:
         def chat_list(self, limit):
             return [{"id": str(i), "last": "x", "unread": i % 4 == 0} for i in range(1, 13)]
-    def fake_build(t, chats, limit_chats, seen, progress):
+    def fake_build(t, chats, limit_chats, seen, progress, want=None):
         for i, c in enumerate(chats):
             read.append(c["id"]); seen[c["id"]] = "x"; progress(i + 1)
     monkeypatch.setattr(check.persona, "build", fake_build)
@@ -201,3 +201,25 @@ def test_odd_row_is_treated_as_unread():
     rows = "".join(ROW.format(id=i, badge="") for i in range(1, 4)) + odd
     c = {x["id"]: x for x in parse_chat_list(rows)}
     assert [k for k, v in c.items() if v["unread"]] == ["9"]
+
+
+def test_persona_stops_after_enough_real_talks(monkeypatch):
+    """やり取りが続いた人を want 人集めたら、それ以上は開かない"""
+    from bot import persona
+    opened = []
+
+    class T:
+        def chat(self, pid):
+            opened.append(pid)
+            if int(pid) % 2:  # 奇数: 1通目だけで終わった人
+                return [{"from": "me", "text": "マッチ嬉しいです！"}]
+            return [{"from": "me", "text": "こんにちは"}, {"from": "them", "text": "よろしく"},
+                    {"from": "me", "text": "カフェ好きですか？"}, {"from": "them", "text": "好き"}, {"from": "me", "text": "いいですね！"}]
+        def my_profile(self):
+            return ""
+    monkeypatch.setattr(persona.state, "get", lambda k, d=None: d)
+    try:
+        persona.build(T(), [{"id": str(i)} for i in range(1, 40)], limit_chats=150, want=3)
+    except Exception:
+        pass  # Claude を呼ぶところより前の、開く数だけを見る
+    assert len(opened) <= 7

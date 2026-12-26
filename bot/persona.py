@@ -115,7 +115,7 @@ def _stats(pairs, rally=""):
             f"連投する割合 {multi:.0%} / 絵文字を含む割合 {emoji:.0%} / 「！」を含む割合 {excl:.0%}{rally}")
 
 
-def build(t, chats, limit_chats=100, seen=None, progress=None):
+def build(t, chats, limit_chats=100, seen=None, progress=None, want=None):
     """t: Toukare。直近の会話から本人のナレッジを作って保存する。"""
     # AI が自動で送った文は学習に使わない(自分の真似を自分で学ぶのを防ぐ)
     ai = {re.sub(r"\s", "", p) for e in (state.get("auto_log", []) or []) for p in (e.get("parts") or [])}
@@ -135,6 +135,9 @@ def build(t, chats, limit_chats=100, seen=None, progress=None):
             pass
         if progress:
             progress(i + 1)
+        # want: 相手から返事があってやり取りが続いたトークを、この数だけ集めたら読むのをやめる
+        if want and sum(1 for ps in per_chat if len(ps) >= 2) >= want:
+            break
     my = t.my_profile() if hasattr(t, "my_profile") else ""
     if len(pairs) < 5 and not my:
         return None
