@@ -164,10 +164,13 @@ export async function precompute(env) {
   // AIオンの人を、新着がありそうな人(一覧の最後の文が変わった人)を先に、残りは回ごとに順番を回して見る
   const onList = chats.filter((c) => enabled[c.id]);
   const kl = (await getJSON(env, "known_last", {})) || {};
-  const changed = onList.filter((c) => !sameLast(kl[c.id], c.last));
-  const rest = onList.filter((c) => !changed.includes(c));
+  const plan = (await getJSON(env, "auto_reply", {})) || {};
+  // 1) 送る時刻が来た人 2) 新着がありそうな人 3) 残りを回ごとに順番に
+  const due = onList.filter((c) => plan[c.id] && plan[c.id].at && plan[c.id].at <= Date.now() + 60e3);
+  const changed = onList.filter((c) => !due.includes(c) && !sameLast(kl[c.id], c.last));
+  const rest = onList.filter((c) => !due.includes(c) && !changed.includes(c));
   const off = rest.length ? Math.floor(Date.now() / 600e3) % rest.length : 0;
-  const targets = [...changed, ...rest.slice(off), ...rest.slice(0, off)];
+  const targets = [...due, ...changed, ...rest.slice(off), ...rest.slice(0, off)];
   const autoBefore = (await getJSON(env, "auto_reply", {})) || {};
   const auto = JSON.parse(JSON.stringify(autoBefore));
   const knownBefore = (await getJSON(env, "known_last", {})) || {};
@@ -226,7 +229,7 @@ export async function precompute(env) {
       if (a.day !== today) { a.day = today; a.n = 0; }
       if ((a.n || 0) >= AUTO_DAY_CAP) return;
       const parts = drafts && drafts[0];
-      if (!parts || !parts.length) return;
+      if (!parts || !parts.length) { a.err = "返信案が空"; return; }
       const ok = await fastSend(env, c.id, parts);
       if (ok) {
         a.n = (a.n || 0) + 1;
@@ -240,7 +243,7 @@ export async function precompute(env) {
         a.fail = (a.fail || 0) + 1;
         if (a.fail >= 3) a.at = Date.now() + 3600e3; // 失敗が続いたら1時間おいて再挑戦
       }
-    })().catch(() => {}));
+    })().catch((e) => { auto[c.id] = { ...(auto[c.id] || {}), err: String(e && e.message || e).slice(0, 120), errAt: Date.now() }; }));
   }
   await Promise.all(work);
   if (JSON.stringify(auto) !== JSON.stringify(autoBefore)) await putJSON(env, "auto_reply", auto);
