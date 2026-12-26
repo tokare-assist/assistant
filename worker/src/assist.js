@@ -368,7 +368,7 @@ export function stableBlock(samples = [], myProfile = "", knowledgeText = "", ex
 ${knowledge || "(まだなし)"}
 
 ${examples ? `# 本人の案の選び方(最近)。選んだ案・直した後の文に寄せ、選ばなかった案の書き方は避ける\n${examples}\n\n` : ""}# 最近のメッセージ(文体の確認用。「｜」は続けて連投した区切り)
-${samples.slice(-15).map((s) => "- " + s).join("\n") || "(まだなし)"}`;
+${samples.slice(-30).map((s) => "- " + s).join("\n") || "(まだなし)"}`;
 }
 
 export function buildPrompt({ partner = {}, messages = [], profile = "", samples = [], myProfile = "", slots = [], split = false }) {

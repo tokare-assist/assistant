@@ -115,7 +115,7 @@ def _stats(pairs, rally=""):
             f"連投する割合 {multi:.0%} / 絵文字を含む割合 {emoji:.0%} / 「！」を含む割合 {excl:.0%}{rally}")
 
 
-def build(t, chats, limit_chats=40):
+def build(t, chats, limit_chats=100):
     """t: Toukare。直近の会話から本人のナレッジを作って保存する。"""
     # AI が自動で送った文は学習に使わない(自分の真似を自分で学ぶのを防ぐ)
     ai = {re.sub(r"\s", "", p) for e in (state.get("auto_log", []) or []) for p in (e.get("parts") or [])}
@@ -131,16 +131,20 @@ def build(t, chats, limit_chats=40):
     my = t.my_profile() if hasattr(t, "my_profile") else ""
     if len(pairs) < 5 and not my:
         return None
+    # 新しいやり取りほど重視: 最近の相手から順に、各トークの新しい方から入れる(最大 約6万字・800往復)
     lines, total = [], 0
-    for prev, run in pairs[-300:]:
-        line = f"相手: {prev[:80]}\n自分: {' ｜ '.join(run)}"
-        total += len(line)
-        if total > 24000:
+    for ps in per_chat:  # chats は新しい順
+        for prev, run in reversed(ps[-30:]):
+            line = f"相手: {prev[:80]}\n自分: {' ｜ '.join(run)}"
+            total += len(line)
+            if total > 60000 or len(lines) >= 800:
+                break
+            lines.append(line)
+        if total > 60000 or len(lines) >= 800:
             break
-        lines.append(line)
     rally = _rally(per_chat) + _times(pairs)
     text = (f"# 本人のプロフィール\n{my or '(なし)'}\n\n# 数字で見た文体\n{_stats(pairs, rally)}\n\n{_choices_text()}"
-            "# 本人の送ったメッセージ(直前の相手の発言つき。「｜」は連投の区切り)\n" + ("\n\n".join(lines) or "(まだ少ない)"))
+            "# 本人の送ったメッセージ(直前の相手の発言つき。「｜」は連投の区切り。上ほど新しい。新しい書き方・やり方ほど重視すること)\n" + ("\n\n".join(lines) or "(まだ少ない)"))
     keys = [k for k, _, _ in SECTIONS]
     tool = {"name": "submit_knowledge", "description": "本人のナレッジを項目ごとに提出する",
             "input_schema": {"type": "object", "properties": {k: {"type": "array", "items": {"type": "string"}} for k in keys}}}
