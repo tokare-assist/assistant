@@ -91,17 +91,18 @@ export async function fastCheck(env) {
 export { carousel };
 
 // ---------- AIオンの人への自動返信 ----------
-// 10分ごとに確認し、相手から新着があれば 15〜90分のランダムな間をあけて返す。
-// 夜中(0〜9時)に届いた分は、朝9時〜10時半ごろに返す。
+// 10分ごとに確認し、相手から新着があれば 15〜60分のランダムな間をあけて返す。
+// 深夜でも4時前なら返す。返す時刻が4〜9時にかかるときだけ、朝9時〜10時半ごろに回す。
 // 本人が「AIが返信します」と伝えたトーク(自分の発言に「AI」を含む)だけが対象。
-const AUTO_MIN = 15, AUTO_MAX = 90;   // 分
+const AUTO_MIN = 15, AUTO_MAX = 60;   // 分
 const AUTO_DAY_CAP = 12;               // 1人あたり1日の自動返信の上限(相手もボットだった時の暴走よけ)
 const DISCLOSED = /AI|ＡＩ|エーアイ/i;
 const rand = (a, b) => a + Math.random() * (b - a);
 function dueAt(now) {
   let t = now + rand(AUTO_MIN, AUTO_MAX) * 60e3;
   const j = new Date(t + 9 * 3600e3);
-  if (j.getUTCHours() < 9) {
+  const h = j.getUTCHours();
+  if (h >= 4 && h < 9) {
     j.setUTCHours(9, 0, 0, 0);
     t = j.getTime() - 9 * 3600e3 + rand(0, 90) * 60e3;
   }
