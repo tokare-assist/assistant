@@ -41,7 +41,7 @@ export async function licenseState(env) {
     const tok = (await env.KV.get("assist_token")) || "";
     const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tok + ":inst"));
     const inst = [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
-    const r = await fetch(`${env.LICENSE_SERVER}/lic/check?key=${encodeURIComponent(env.LICENSE_KEY)}&inst=${inst}`, { signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${env.LICENSE_SERVER}/lic/check?key=${encodeURIComponent(env.LICENSE_KEY)}&inst=${inst}&acct=${encodeURIComponent(env.TOUKARE_ID || "")}`, { signal: AbortSignal.timeout(8000) });
     const d = await r.json();
     const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "bank", join: d.join || "", at: Date.now(), key: env.LICENSE_KEY };
     await putJSON(env, "lic_cache", v);
@@ -56,6 +56,7 @@ function noticeScript(st, expired) {
   const note = st.mode === "note";
   let msg;
   if (st.reason === "nokey") msg = "ライセンスキーが設定されていません。CONFIG に LICENSE_KEY を足して、セットアップをもう一度実行してください。";
+  else if (st.reason === "trialused") msg = "この東カレのアカウントは、もうお試しを使っています。続けるには note のメンバーシップに入り、限定記事の「今月の合言葉」を入れてください。";
   else if (st.reason === "other") msg = "このライセンスキーは別の環境で使われています。1つのキーは1人(1つの環境)でのみ使えます。入れ直した場合は販売者にご連絡ください。";
   else if (expired) msg = note ? `ご利用期限(${st.until || "—"})が切れています。メンバーシップ限定記事の「今月の合言葉」を入れると、すぐ再開します。` : `ご利用期限(${st.until || "—"})が切れています。お振込みを確認でき次第、自動で再開します。`;
   else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。` + (note ? "メンバーシップ限定記事の「今月の合言葉」を入れると1か月延びます。" : "継続はお振込みで。");
@@ -121,6 +122,7 @@ export async function licApi(req, env, url) {
   if (p === "/lic/renew" && req.method === "POST") return renew(req, env);
   if (p === "/lic/apply") return req.method === "POST" ? applySubmit(req, env, url) : applyPage(env, url);
   if (p === "/lic/law") return lawPage(env);
+  if (p === "/lic/manual") return manualPage(); // 導入マニュアル(誰でも見られる。キーがなければツールは動かない)
   if (p.startsWith("/lic/admin")) {
     const real = await env.KV.get("assist_token");
     if (!real || url.searchParams.get("t") !== real) return new Response("unauthorized", { status: 401 });
@@ -142,6 +144,13 @@ async function check(env, url) {
     const all = await getJSON(env, "licenses", {});
     if (all[key]) { all[key].other = jstDate(); await putJSON(env, "licenses", all); }
     return new Response(JSON.stringify({ ok: false, reason: "other", until: lic.until, apply }), { headers: J });
+  }
+  // お試しは東カレのアカウントごとに1回(メールを変えて申し込み直しても、同じ東カレのアカウントなら使えない)
+  const acct = (url.searchParams.get("acct") || "").slice(0, 64);
+  if (lic.trial && acct) {
+    const used = (await getJSON(env, "trial_accts", {})) || {};
+    if (used[acct] && used[acct] !== key) return new Response(JSON.stringify({ ok: false, reason: "trialused", until: lic.until, apply, ...modeOf(await settings(env)) }), { headers: J });
+    if (!used[acct]) { used[acct] = key; await putJSON(env, "trial_accts", used); }
   }
   const days = daysLeft(lic.until);
   const all = await getJSON(env, "licenses", {});
@@ -186,7 +195,9 @@ const SETTINGS_FIELDS = [
   ["join", "note のメンバーシップのURL(入れると note 払いになる)", "例: https://note.com/xxxx/membership"],
   ["pass", "今月の合言葉(メンバーシップ限定記事にも同じものを書く)", "例: SAKURA-12"],
 ];
-const settings = async (env) => (await getJSON(env, "lic_settings", {})) || {};
+// 支払いは note のメンバーシップ(振込はやめた)。URL が未設定でも、販売者の note のメンバーシップを使う
+const DEFAULT_JOIN = "https://note.com/senobi_lab/membership";
+const settings = async (env) => { const s = (await getJSON(env, "lic_settings", {})) || {}; if (!s.join) s.join = DEFAULT_JOIN; return s; };
 const trialDays = (s) => {
   const n = parseInt(s.trialDays ?? "3", 10);
   return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 3;
@@ -239,7 +250,7 @@ function applyPageNote(s) {
 <label>メールアドレス</label><input name="email" type="email" required maxlength="80">
 <label>今月の合言葉${days ? `(空欄なら${days}日間のお試し)` : ""}</label><input name="pass" maxlength="40" autocomplete="off">
 <button>キーを受け取る</button></form></div>
-<div class="card"><h2>3. キーを入れる</h2><p>表示されたキーを、導入マニュアルの「CONFIG」に <b>LICENSE_KEY=キー</b> の1行で足してください。翌月からは、東カレの画面に出る入力欄に「今月の合言葉」を入れるだけで延長されます。</p></div>
+<div class="card"><h2>3. キーを入れる</h2><p>表示されたキーを、<a href="/lic/manual">導入マニュアル</a>のステップ1の欄に貼ってください。翌月からは、東カレの画面に出る入力欄に「今月の合言葉」を入れるだけで延長されます。</p></div>
 <p class="s"><a href="/lic/law">特定商取引法に基づく表記</a></p></main></body></html>`;
   return new Response(html, { headers: H });
 }
@@ -257,7 +268,7 @@ async function applySubmit(req, env, url) {
     const already = Object.entries(all).find(([, l]) => norm(l.email) === norm(a.email));
     const show = (title, k, note) => new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>キーを発行しました</title>${STYLE}</head><body><header>キーを発行しました</header><main>
 <div class="card" style="border-color:#B08D57"><h2>${title}</h2><p class="big k" style="font-size:20px">${esc(k)}</p><p>導入マニュアルの「CONFIG」に、次の1行を足してください。</p>
-<pre style="background:#1d1a16;color:#f3e6cc;border-radius:10px;padding:10px;overflow-x:auto">LICENSE_KEY=${esc(k)}</pre><p class="s">この画面は保存(スクリーンショット)しておいてください。${note || ""}</p></div></main></body></html>`, { headers: H });
+<pre style="background:#1d1a16;color:#f3e6cc;border-radius:10px;padding:10px;overflow-x:auto">LICENSE_KEY=${esc(k)}</pre><p class="s">この画面は保存(スクリーンショット)しておいてください。${note || ""}</p><a class="btn" href="/lic/manual">導入マニュアルを開く</a></div></main></body></html>`, { headers: H });
     const fail = (m) => new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>お申し込み</title>${STYLE}</head><body><header>お申し込み</header><main><div class="card"><p>${m}</p><a class="btn" href="/lic/apply">戻る</a></div></main></body></html>`, { headers: H });
     if (already) return fail(`このメールアドレスには、もうキーを発行しています。延長は東カレの画面に出る入力欄に「今月の合言葉」を入れてください。キーをなくした場合は ${esc(s.email || "販売者")} までご連絡ください。`);
     const today = jstDate();
@@ -409,4 +420,14 @@ ${SETTINGS_FIELDS.map(([k, label, ph]) => `<label>${label}</label><input name="$
 <div class="s" style="margin-top:6px"><a href="/lic/law">特商法の表記を確認</a></div></div>
 </main></body></html>`;
   return new Response(html, { headers: H });
+}
+
+// 導入マニュアル: 公開ひな形に置いた HTML をそのまま返す(1時間キャッシュ)
+const MANUAL_URL = "https://raw.githubusercontent.com/tokare-assist/assistant/main/docs/manual.html";
+async function manualPage() {
+  const r = await fetch(MANUAL_URL, { cf: { cacheTtl: 3600, cacheEverything: true } });
+  if (!r.ok) return new Response("マニュアルを読み込めませんでした。少し待ってからもう一度開いてください", { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  const body = await r.text();
+  const html = /^\s*<!doctype/i.test(body) ? body : `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body style="margin:0">${body}</body></html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=600" } });
 }

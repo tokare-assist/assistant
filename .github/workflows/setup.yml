@@ -108,7 +108,9 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
         run: |
-          for k in ANTHROPIC_API_KEY GH_REPO LINE_CHANNEL_SECRET LINE_CHANNEL_TOKEN GH_TOKEN LICENSE_KEY GOOGLE_CALENDAR_ICS; do
+          # お試しを東カレのアカウントごとに1回にするための番号(メールアドレスそのものは送らない)
+          if [ -n "${TOUKARE_EMAIL:-}" ]; then TOUKARE_ID=$(printf '%s' "${TOUKARE_EMAIL,,}" | sha256sum | cut -c1-32); export TOUKARE_ID; fi
+          for k in ANTHROPIC_API_KEY GH_REPO LINE_CHANNEL_SECRET LINE_CHANNEL_TOKEN GH_TOKEN LICENSE_KEY GOOGLE_CALENDAR_ICS TOUKARE_ID; do
             if [ -n "${!k:-}" ]; then printf '%s' "${!k}" | npx --yes wrangler@3 secret put "$k" > /dev/null; fi
           done
           echo ok
