@@ -25,9 +25,10 @@ const getJSON = async (env, key, def = null) => {
 
 // ---------- アップデートのお知らせ(お客さんのコピーだけ) ----------
 // ひな形の最新バージョンを6時間に1回見に行き、自分より新しければ画面に「アップデートあり」を出す。
-// 更新するかどうかはお客さんが決める(GitHub の「アップデート」を押したときだけ取り込む)。
+// 更新するかどうかはお客さんが決める(バナーの「アップデートする」を押すと予約され、
+// GitHub の「アップデート」が次に動いたとき(3時間以内)に取り込んで公開し直す)。
 async function updateInfo(env) {
-  if (!env.LICENSE_SERVER || !env.GH_REPO) return null; // 販売者自身の Worker では出さない
+  if (!env.LICENSE_SERVER) return null; // 販売者自身の Worker では出さない
   let c = null;
   try { c = JSON.parse((await env.KV.get("update_check")) || "null"); } catch (e) {}
   if (!c || Date.now() - c.at > 6 * 3600e3) {
@@ -39,7 +40,8 @@ async function updateInfo(env) {
     } catch (e) { c = c || { latest: "", at: Date.now() }; }
   }
   if (!c.latest || c.latest <= VERSION) return null;
-  return { current: VERSION, latest: c.latest, url: `https://github.com/${env.GH_REPO}/actions/workflows/update.yml` };
+  const approved = await env.KV.get("update_approved");
+  return { current: VERSION, latest: c.latest, approved: approved === c.latest };
 }
 
 // ---------- 連携用のトークン ----------
@@ -118,6 +120,12 @@ export async function assistApi(req, env, url) {
     const ok = await profileDisclosed(env, true);
     if (req.method === "POST") return Response.redirect(`${url.origin}/assist/stats?t=${encodeURIComponent(url.searchParams.get("t") || "")}`, 303);
     return json({ ok, lines: (await profileAiLines(env)) || [] });
+  }
+  // バナーの「アップデートする」: 予約だけする(取り込みは GitHub の定期処理が行う)
+  if (url.pathname === "/assist/update" && req.method === "POST") {
+    const u = await updateInfo(env);
+    if (u) await env.KV.put("update_approved", u.latest);
+    return json({ ok: !!u });
   }
   // 返信案のモデル(成績ページのラジオボタンから)
   if (url.pathname === "/assist/model") {

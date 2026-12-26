@@ -117,6 +117,32 @@
   let state = { enabled: {}, nudge: [], fresh: [] };
   const loadState = () => api("/assist/state").then((s) => (state = s)).catch(() => {});
 
+  // ---------- アップデートのバナー(新しい版があるときだけ) ----------
+  function updateBanner() {
+    const u = state.update;
+    let b = document.getElementById("ta-update");
+    if (!u) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "ta-update";
+      b.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:#1d1d1d;color:#f3dfa8;"
+        + "border:1px solid #B08D57;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(0,0,0,.3)";
+      document.body.appendChild(b);
+    }
+    if (u.approved) {
+      b.innerHTML = '<span style="flex:1">✅ アップデートを予約しました。3時間以内に自動で新しくなります</span><button style="background:none;border:0;color:#aaa;font-size:16px">×</button>';
+      b.querySelector("button").onclick = () => b.remove();
+      return;
+    }
+    b.innerHTML = '<span style="flex:1">🆕 新しいバージョンがあります</span><button id="ta-up-go" style="background:#B08D57;color:#fff;border:0;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:bold">アップデートする</button><button id="ta-up-x" style="background:none;border:0;color:#aaa;font-size:16px">×</button>';
+    b.querySelector("#ta-up-x").onclick = () => b.remove();
+    b.querySelector("#ta-up-go").onclick = (e) => {
+      e.target.textContent = "…";
+      api("/assist/update", {}).then(() => { u.approved = true; updateBanner(); }).catch(() => { e.target.textContent = "もう一度"; });
+    };
+  }
+  loadState().then(updateBanner);
+
   // ---------- 自動返信までのゲージ(1秒ごとに動く) ----------
   function tickTimers() {
     document.querySelectorAll(".ta-timer").forEach((el) => {
@@ -230,14 +256,6 @@
     const n = state.nudge.length;
     const nf = (state.fresh || []).length;
     bar.innerHTML = `${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
-    if (state.update && state.update.url) {
-      const up = document.createElement("a");
-      up.className = "ta-filter";
-      up.href = state.update.url;
-      up.textContent = "🆕 アップデートあり";
-      up.title = "GitHub で「Run workflow」を押すと最新版になります";
-      bar.prepend(up);
-    }
     bar.querySelector(".ta-stats").addEventListener("click", () => {
       location.href = WORKER + "/assist/stats?t=" + TOKEN;
     });
