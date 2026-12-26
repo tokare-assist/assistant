@@ -98,6 +98,7 @@ export { carousel };
 //   書いていなくても、そのトークで自分が「AI」を含むメッセージを送っている → その人
 const AUTO_MIN = 15, AUTO_MAX = 60;   // 分
 const AUTO_DAY_CAP = 12;               // 1人あたり1日の自動返信の上限(相手もボットだった時の暴走よけ)
+const MSG_WORDS = /メッセ|返信|返事|やり取り|やりとり|手伝|代筆|文章|チャット/;
 const DISCLOSED = /AI|ＡＩ|エーアイ/; // 大文字の AI だけ(mail などの ai に反応しないように)
 const rand = (a, b) => a + Math.random() * (b - a);
 function dueAt(now) {
@@ -111,14 +112,22 @@ function dueAt(now) {
   return Math.round(t);
 }
 // 自分のプロフィール編集ページに「AI」と書いてあるか(6時間ごとに見直す)
-async function profileDisclosed(env) {
+// プロフィールの文のうち「AI」を含むものを取り出す
+export async function profileAiLines(env) {
+  const r = await tk(env, "/account/edit");
+  if (r.status !== 200) return null;
+  const h = (await r.text()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "\n");
+  return h.split(/\n|。|！|!/).map((x) => x.trim()).filter((x) => DISCLOSED.test(x)).slice(0, 5);
+}
+export async function profileDisclosed(env, force = false) {
   const c = (await getJSON(env, "profile_ai", null)) || null;
-  if (c && Date.now() - c.at < 6 * 3600e3) return c.ok;
+  if (!force && c && Date.now() - c.at < 6 * 3600e3) return c.ok;
   try {
     const r = await tk(env, "/account/edit");
     if (r.status !== 200) return c ? c.ok : false;
-    const h = (await r.text()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ");
-    const ok = DISCLOSED.test(h);
+    const h = (await r.text()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "\n");
+    // 「AI」と、メッセージ・返信のことが同じ文に書いてあること(「AI関連の仕事」だけでは伝わらないため)
+    const ok = h.split(/\n|。|！|!/).some((x) => DISCLOSED.test(x) && MSG_WORDS.test(x));
     await putJSON(env, "profile_ai", { ok, at: Date.now() });
     return ok;
   } catch (e) { return c ? c.ok : false; }

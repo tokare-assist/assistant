@@ -87,6 +87,12 @@ export async function assistApi(req, env, url) {
     });
   }
 
+  // プロフィールの「AI」を今すぐ確かめ直す
+  if (url.pathname === "/assist/profile_check") {
+    const { profileDisclosed, profileAiLines } = await import("./fast.js");
+    const ok = await profileDisclosed(env, true);
+    return json({ ok, lines: (await profileAiLines(env)) || [] });
+  }
   if (url.pathname === "/assist/stats") return statsPage(env, url);
 
   if (url.pathname === "/assist/event" && req.method === "POST") {
