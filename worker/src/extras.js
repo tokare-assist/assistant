@@ -195,7 +195,16 @@ export async function trackMatches(env, chats) {
     log[c.id] = { at: Date.now(), sent: false };
     added++;
   }
-  if (added) await bump(env, { match: added });
+  if (added) {
+    await bump(env, { match: added });
+    // 新しくマッチした人は、最初から AI オン(自動返信)にする。オフにしたい人は一覧やトークで切り替える
+    const en = (await getJSON(env, "enabled", {})) || {};
+    let changed = false;
+    for (const [pid, v] of Object.entries(log)) {
+      if (Date.now() - v.at < 15 * 60e3 && !(pid in en)) { en[pid] = true; changed = true; }
+    }
+    if (changed) await putJSON(env, "enabled", en);
+  }
   await putIfChanged(env, "known_chats", [...known].slice(-2000), knownBefore);
 
   // 1週間以内のマッチで、まだ自分から送っていない人

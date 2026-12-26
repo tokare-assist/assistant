@@ -132,8 +132,7 @@ export async function assistApi(req, env, url) {
   if (url.pathname === "/assist/toggle" && req.method === "POST") {
     const { pid } = await req.json();
     const enabled = await getJSON(env, "enabled", {});
-    if (enabled[pid]) delete enabled[pid];
-    else enabled[pid] = true;
+    enabled[pid] = !enabled[pid]; // オフも false として残す(新マッチの自動オンで勝手に戻らないように)
     await env.KV.put("enabled", JSON.stringify(enabled));
     return json({ pid, on: !!enabled[pid] });
   }
