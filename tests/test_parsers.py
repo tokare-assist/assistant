@@ -223,3 +223,42 @@ def test_persona_stops_after_enough_real_talks(monkeypatch):
     except Exception:
         pass  # Claude を呼ぶところより前の、開く数だけを見る
     assert len(opened) <= 7
+
+
+def test_login_by_hand(monkeypatch):
+    """Gmail なし: 画面のボタン → コードを頼む → 入れてもらったコードでログイン。ちがうコードは新しいコードでやり直す"""
+    from bot import toukare
+    store, log = {}, []
+    monkeypatch.setattr(toukare.state, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(toukare.state, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setattr(toukare.state, "delete", lambda k: store.pop(k, None))
+    monkeypatch.setattr(toukare.time, "sleep", lambda s: None)
+    t = toukare.Toukare.__new__(toukare.Toukare)
+    codes = iter(["1111", "2222"])
+
+    def fake_poll(get, seconds, every=3):
+        if store.get("login_wait", {}).get("phase") == "go":
+            store["login_go"] = 1          # 本人がボタンを押した
+        else:
+            store["login_code"] = next(codes)  # 本人がコードを入れた
+        return get()
+    monkeypatch.setattr(toukare, "_poll", fake_poll)
+    t._request_code = lambda: log.append("request")
+    t._enter_code = lambda c: (log.append(c), c == "2222")[1]
+    t._login_by_hand()
+    assert log == ["request", "1111", "request", "2222"]
+    assert "login_wait" not in store and "login_code" not in store  # 終わったら画面の入力欄も消える
+
+
+def test_login_by_hand_gives_up(monkeypatch):
+    from bot import toukare
+    store = {}
+    monkeypatch.setattr(toukare.state, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(toukare.state, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setattr(toukare.state, "delete", lambda k: store.pop(k, None))
+    monkeypatch.setattr(toukare, "_poll", lambda get, s, every=3: None)  # 誰も押さない
+    t = toukare.Toukare.__new__(toukare.Toukare)
+    import pytest
+    with pytest.raises(RuntimeError):
+        t._login_by_hand()
+    assert "login_wait" not in store

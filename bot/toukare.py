@@ -153,6 +153,16 @@ def message_times(messages, now=None):
 
 # ---------- ブラウザ操作 ----------
 
+def _poll(get, seconds, every=3):
+    end = time.time() + seconds
+    while time.time() < end:
+        v = get()
+        if v:
+            return v
+        time.sleep(every)
+    return None
+
+
 class Toukare:
     def __enter__(self):
         self._pw = sync_playwright().start()
@@ -188,19 +198,55 @@ class Toukare:
         p.goto(f"{BASE}/", wait_until="domcontentloaded")
         p.reload(wait_until="domcontentloaded")
         p.goto(f"{BASE}/email_login", wait_until="domcontentloaded")
+        if os.environ.get("GMAIL_APP_PASSWORD"):
+            self._login_once(gmail_code.wait_for_code)
+        else:
+            self._login_by_hand()
+        state.put(STORAGE_KEY, self.ctx.storage_state())
+
+    def _request_code(self):
+        p = self.page
+        p.goto(f"{BASE}/email_login", wait_until="domcontentloaded")
         p.fill('input[type="email"]', state_email())
         requested = time.time()
         p.locator('input[type="submit"], button[type="submit"], button').first.click()
         p.wait_for_url(re.compile(r"input_code"), timeout=30000)
-        code = gmail_code.wait_for_code(requested)
-        box = p.locator('input:not([type="hidden"]):not([type="submit"])').first
-        box.fill(code)
+        return requested
+
+    def _enter_code(self, code):
+        p = self.page
+        p.locator('input:not([type="hidden"]):not([type="submit"])').first.fill(code)
         p.locator('input[type="submit"], button[type="submit"], button').first.click()
         p.wait_for_load_state("domcontentloaded")
         time.sleep(2)
-        if not self._logged_in():
+        return self._logged_in()
+
+    def _login_once(self, get_code):
+        requested = self._request_code()
+        if not self._enter_code(get_code(requested)):
             raise RuntimeError("トーカレへのログインに失敗しました")
-        state.put(STORAGE_KEY, self.ctx.storage_state())
+
+    def _login_by_hand(self):
+        """Gmail を設定していない人: トーカレの画面(スマホ)に出る入力欄に、メールで届いたコードを本人が入れる。
+        1) 画面に「コードを送ってもらう」→ 押されたらコードを頼む 2) 入れてもらったコードでログイン。間違いは3回までやり直せる"""
+        wait_go = int(os.environ.get("LOGIN_WAIT_MIN") or 10) * 60
+        state.delete("login_go"); state.delete("login_code")
+        state.put("login_wait", {"phase": "go", "at": int(time.time() * 1000)})
+        try:
+            if not _poll(lambda: state.get("login_go"), wait_go):
+                raise RuntimeError("トーカレのログイン待ち: 画面の「コードを送ってもらう」が押されませんでした")
+            for tries in range(3):
+                state.delete("login_code")
+                self._request_code()
+                state.put("login_wait", {"phase": "code" if tries == 0 else "retry", "at": int(time.time() * 1000)})
+                code = _poll(lambda: state.get("login_code"), 600)
+                if not code:
+                    raise RuntimeError("トーカレのログイン待ち: コードが入力されませんでした")
+                if self._enter_code(re.sub(r"\D", "", str(code))):
+                    return
+            raise RuntimeError("トーカレへのログインに失敗しました(コードが3回ちがいました)")
+        finally:
+            state.delete("login_wait"); state.delete("login_go"); state.delete("login_code")
 
     def chat_list(self, limit=40):
         """メッセージ一覧を新しい順に limit 人まで。最初は20人しか出ないので下までスクロールして読み足す。"""

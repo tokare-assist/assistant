@@ -24,7 +24,7 @@ for k in $KEYS; do
   echo "$k=$v" >> "$GITHUB_ENV"
 done
 missing=""
-for k in TOUKARE_EMAIL GMAIL_APP_PASSWORD ANTHROPIC_API_KEY; do
+for k in TOUKARE_EMAIL ANTHROPIC_API_KEY; do  # Gmail は任意(なければスマホの画面でコードを入れる)
   s="S_$k"; [ -n "${!s:-}${CFG[$k]:-}" ] || missing="$missing $k"
 done
 if [ -n "$missing" ]; then

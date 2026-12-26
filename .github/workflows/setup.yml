@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # Gmail なしの人: はじめの学習を別の処理として始めるため
 
 concurrency:
   group: toukare
@@ -148,7 +149,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: トーカレに初ログイン(はじめの読み込み)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && env.GMAIL_APP_PASSWORD != ''
         run: |
           pip install -q -r requirements.txt
           python -m playwright install --with-deps chromium > /dev/null
@@ -156,6 +157,11 @@ jobs:
         env:
           NOTIFY: "0"
           FULL_LEARN: "1" # 導入直後の1回だけ、全員のトークを読んで学習する
+      - name: はじめの学習を予約(Gmail なしの人。スマホのトーカレ画面でコードを入れると始まる)
+        if: github.event_name == 'workflow_dispatch' && env.GMAIL_APP_PASSWORD == ''
+        env:
+          RUN_TOKEN: ${{ github.token }}
+        run: GH_TOKEN="$RUN_TOKEN" gh workflow run check.yml -R "$GITHUB_REPOSITORY" -f full_learn=1 -f notify=0
       - name: 完了 → 導入リンク
         if: always()
         run: |

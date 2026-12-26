@@ -112,7 +112,21 @@ export async function assistApi(req, env, url) {
       updated: await getJSON(env, "chats_updated", ""),
       fresh: await getJSON(env, "first_ready", []),
       learn: await (await import("./fast.js")).learning(env),
+      login: await loginWait(env),
     });
+  }
+
+  // トーカレのログインコード(Gmail を設定していない人): 画面の入力欄から受け取って、GitHub 側のログイン処理に渡す
+  if (url.pathname === "/assist/login" && req.method === "POST") {
+    const w = await loginWait(env);
+    if (!w) return json({ ok: false, error: "いまはログイン待ちではありません" }, 409);
+    const b = await req.json().catch(() => ({}));
+    if (b.go) { await env.KV.put("login_go", JSON.stringify(Date.now())); return json({ ok: true }); }
+    const code = String(b.code || "").replace(/\D/g, "");
+    if (code.length < 4 || code.length > 8) return json({ ok: false, error: "数字のコードを入れてください" }, 400);
+    await env.KV.put("login_code", JSON.stringify(code), { expirationTtl: 900 });
+    await env.KV.put("login_wait", JSON.stringify({ ...w, phase: "checking", at: Date.now() }));
+    return json({ ok: true });
   }
 
   // プロフィールの「AI」を今すぐ確かめ直す
@@ -492,6 +506,13 @@ async function rememberSeen(env, pid, text) {
 }
 
 // 敬語/タメ口は相手に合わせる(全部の文づくりに入れる)
+// ログイン待ちの状態(30分より古いものは、処理が止まったとみなして出さない)
+async function loginWait(env) {
+  const v = await env.KV.get("login_wait");
+  if (!v) return null;
+  try { const w = JSON.parse(v); return Date.now() - (w.at || 0) < 1800e3 ? w : null; } catch (e) { return null; }
+}
+
 export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。\n語尾をくり返さない: 自分の直近のメッセージや、連投の中で同じ語尾・同じ言い回し(例:「〜とかどうですか？」を何度も)を続けない。「〜はどうですか？」「〜とかどうかな？」「〜からとか！」「〜も良さそう！」「〜いけたりしますか？」のように毎回変える。機械っぽさが一番出るところなので必ず守る。";
 
 // LINE 交換のタイミング(早すぎると「誰だっけ」になり、遅すぎると当日の連絡が不便)

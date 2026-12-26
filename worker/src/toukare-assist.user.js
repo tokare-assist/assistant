@@ -160,7 +160,52 @@
       api("/assist/update", {}).then(() => { u.approved = true; updateBanner(); }).catch(() => { e.target.textContent = "もう一度"; });
     };
   }
-  loadState().then(() => { updateBanner(); learnOverlay(); });
+  loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); });
+
+  // ---------- トーカレのログインコード(Gmail を設定していない人だけ。最初の1回と、ログインが切れたとき) ----------
+  let loginPoll = null;
+  function loginBox() {
+    const w = state.login;
+    let b = document.getElementById("ta-login");
+    if (!w) {
+      if (b) b.remove();
+      if (loginPoll) { clearInterval(loginPoll); loginPoll = null; }
+      return;
+    }
+    if (!loginPoll) loginPoll = setInterval(() => loadState().then(() => { loginBox(); learnOverlay(); }), 4000);
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "ta-login";
+      b.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:#141418;color:#f3e7c9;"
+        + "border:1px solid #B08D57;border-radius:14px;padding:14px;font-size:14px;line-height:1.6;box-shadow:0 6px 24px rgba(0,0,0,.4)";
+      document.body.appendChild(b);
+    }
+    if (b.dataset.phase === w.phase && b.dataset.phase !== "go") return; // 入力中に書き換えない
+    b.dataset.phase = w.phase;
+    const btn = "background:#B08D57;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:bold";
+    if (w.phase === "go") {
+      b.innerHTML = '<b>🔑 AIの準備: トーカレのログインを1回だけ</b><div style="font-size:13px;color:#c9bfa8;margin:4px 0 10px">ボタンを押すと、トーカレからメールにコードが届きます。そのコードをここに入れてください。</div>'
+        + `<button id="ta-login-go" style="${btn}">コードを送ってもらう</button>`;
+      b.querySelector("#ta-login-go").onclick = (e) => {
+        e.target.disabled = true; e.target.textContent = "送ってもらっています…";
+        api("/assist/login", { go: true }).catch(() => { e.target.disabled = false; e.target.textContent = "もう一度"; });
+      };
+    } else if (w.phase === "code" || w.phase === "retry") {
+      b.innerHTML = `<b>${w.phase === "retry" ? "⚠️ コードがちがったようです。新しいメールのコードを入れてください" : "📩 メールに届いたコードを入れてください"}</b>`
+        + `<div style="display:flex;gap:8px;margin-top:10px"><input id="ta-login-code" inputmode="numeric" autocomplete="one-time-code" placeholder="1234" style="flex:1;min-width:0;font-size:20px;letter-spacing:4px;padding:8px 10px;border-radius:10px;border:1px solid #B08D57;background:#fff;color:#111">`
+        + `<button id="ta-login-ok" style="${btn}">ログイン</button></div><div id="ta-login-msg" style="font-size:12px;color:#e88;margin-top:6px"></div>`;
+      const inp = b.querySelector("#ta-login-code"), msg = b.querySelector("#ta-login-msg");
+      b.querySelector("#ta-login-ok").onclick = (e) => {
+        const code = inp.value.replace(/\D/g, "");
+        if (code.length < 4) { msg.textContent = "数字のコードを入れてください"; return; }
+        e.target.disabled = true; e.target.textContent = "確認中…";
+        api("/assist/login", { code }).then(() => { b.dataset.phase = "checking"; b.innerHTML = "⏳ ログインしています…(数十秒)"; })
+          .catch((er) => { e.target.disabled = false; e.target.textContent = "ログイン"; msg.textContent = er.message; });
+      };
+    } else {
+      b.innerHTML = "⏳ ログインしています…(数十秒)";
+    }
+  }
 
   // ---------- トーク画面の左上「戻る」を確実に効かせる ----------
   // トーカレのトーク画面はスクロールの部品(iScroll)が指の動きを先に取るので、戻るのタップが拾われにくい。

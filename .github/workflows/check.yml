@@ -42,7 +42,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.ok == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: 設定を読み込む
@@ -75,3 +75,4 @@ jobs:
           NUDGE_ONLY: ${{ inputs.nudge }}
           PERSONA: ${{ inputs.persona }}
           FULL_LEARN: ${{ inputs.full_learn }}
+          LOGIN_WAIT_MIN: ${{ inputs.full_learn && '30' || '10' }} # Gmail なしの人が画面でコードを入れるのを待つ時間
