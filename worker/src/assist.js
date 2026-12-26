@@ -173,6 +173,22 @@ export async function assistApi(req, env, url) {
       const samples = (await getJSON(env, "style_samples", [])) || [];
       const m = samples.join("\n").match(/https:\/\/line\.me\/[A-Za-z0-9_\/?=.~%-]+/);
       if (m) { link = m[0]; await env.KV.put("line_link", link); }
+      if (!link) {
+        // トークの中からも探す(既読がつかない相手だけ開く)
+        const { fetchChat, safeToOpen } = await import("./toukare.js");
+        const chats = (await getJSON(env, "chats", [])) || [];
+        const en = (await getJSON(env, "enabled", {})) || {};
+        const kl = (await getJSON(env, "known_last", {})) || {};
+        let checked = 0;
+        for (const c of chats) {
+          if (!safeToOpen(c, en, kl) || checked >= 25) continue;
+          checked++;
+          const page = await fetchChat(env, c.id).catch(() => null);
+          const mine = page ? page.messages.filter((x) => x.from === "me").map((x) => x.text).join("\n") : "";
+          const mm = mine.match(/https:\/\/line\.me\/[A-Za-z0-9_\/?=.~%-]+/);
+          if (mm) { link = mm[0]; await env.KV.put("line_link", link); break; }
+        }
+      }
     }
     return json({ link, found: !!link });
   }
