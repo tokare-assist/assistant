@@ -99,6 +99,7 @@ def build(t, chats, limit_chats=40):
         model=MODEL, max_tokens=4000, system=PERSONA_SYSTEM, tools=[tool],
         tool_choice={"type": "auto"},
         messages=[{"role": "user", "content": text + "\n\n結果は必ず submit_knowledge ツールで提出してください。"}])
+    _record_cost(resp)
     use = next((b for b in resp.content if b.type == "tool_use"), None)
     auto = use.input if use and isinstance(use.input, dict) else {}
     auto = {k: [str(x) for x in v if isinstance(x, str) and not re.search(r"[{}\[\]]", x)]
@@ -192,6 +193,23 @@ def _examples(n=8):
             lines.append("  選ばなかった案: " + " / ".join(j(o) for o in c["others"]))
         out.append("\n".join(lines))
     return "\n".join(out)
+
+
+def _record_cost(resp):
+    """成績ページの「Claude の費用の目安」に、文体の学習のぶんを足す(Sonnet の料金で計算)"""
+    try:
+        u = resp.usage
+        usd = ((u.input_tokens or 0) * 2 + (u.output_tokens or 0) * 10
+               + (getattr(u, "cache_creation_input_tokens", 0) or 0) * 2.5
+               + (getattr(u, "cache_read_input_tokens", 0) or 0) * 0.1) / 1e6
+        micro = int(round(usd * 1e6))
+        key = "stats:" + datetime.datetime.now(JST).strftime("%Y-%m-%d")
+        s = state.get(key, {}) or {}
+        for k, n in (("cost_u", micro), ("cost_persona", micro), ("n_persona", 1)):
+            s[k] = (s.get(k) or 0) + n
+        state.put(key, s)
+    except Exception:
+        pass
 
 
 def due():

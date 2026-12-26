@@ -29,13 +29,17 @@ const PRICE = {
   sonnet: [2, 10, 2.5, 0.1],
   haiku: [0.1, 0.5, 0.125, 0.01],
 };
-export async function recordCost(env, model, usage) {
+export const COST_KINDS = {
+  draft: "返信案(自分で押す)", auto: "自動返信", nudge: "追いメッセージ", opener: "マッチ直後の一言",
+  fit: "AI相性チェック", persona: "文体の学習(1日1回)",
+};
+export async function recordCost(env, model, usage, kind = "draft") {
   if (!usage) return;
   const p = PRICE[/haiku/.test(model) ? "haiku" : "sonnet"];
   const usd = ((usage.input_tokens || 0) * p[0] + (usage.output_tokens || 0) * p[1]
     + (usage.cache_creation_input_tokens || 0) * p[2] + (usage.cache_read_input_tokens || 0) * p[3]) / 1e6;
   const micro = Math.round(usd * 1e6);
-  if (micro > 0) await bump(env, { cost_u: micro }).catch(() => {});
+  if (micro > 0) await bump(env, { cost_u: micro, [`cost_${kind}`]: micro, [`n_${kind}`]: 1 }).catch(() => {});
 }
 
 // 返信案に使うモデル。mode: balance(自分で押す案は Sonnet・自動は Haiku) / quality(全部 Sonnet) / save(全部 Haiku)
@@ -108,7 +112,7 @@ export async function fitScore(env, { text, prefs }) {
   });
   if (!r.ok) throw new Error(`Claude API ${r.status}`);
   const data = await r.json();
-  await recordCost(env, "haiku", data.usage);
+  await recordCost(env, "haiku", data.usage, "fit");
   const use = data.content.find((b) => b.type === "tool_use");
   const score = Math.max(0, Math.min(100, Math.round(Number(use?.input?.score ?? 50))));
   return { score, reason: String(use?.input?.reason || "").slice(0, 24) };
@@ -341,6 +345,11 @@ export async function statsPage(env, url) {
   const tok = esc(url.searchParams.get("t") || "");
   const costCard = `<div class="card"><h2>💴 Claude の費用の目安</h2><div class="big">
     <div><b>¥${yen(t.cost_u || 0)}</b><span>今日</span></div><div><b>¥${yen(monthU)}</b><span>今月(${dayN}日分)</span></div><div><b>¥${yen((monthU / dayN) * lastDay)}</b><span>今月の見込み</span></div></div>
+    <table style="margin-top:10px"><tr><td class="s">項目(今月)</td><td class="s">回数</td><td class="s">1回あたり</td><td class="s">合計</td></tr>${Object.entries(COST_KINDS).map(([k, label]) => {
+      const u = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s[`cost_${k}`] || 0);
+      const n = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s[`n_${k}`] || 0);
+      return `<tr><td>${label}</td><td>${n}</td><td>${n ? "¥" + ((u / 1e6) * 155 / n).toFixed(1) : "—"}</td><td>¥${yen(u)}</td></tr>`;
+    }).join("")}</table>
     <p class="s" style="margin:8px 0 6px">1ドル155円で計算した目安です。実際の請求は Claude のコンソールの Billing で確認できます。</p>
     <form method="post" action="/assist/model?t=${tok}">${Object.entries(MODES).map(([k, m]) =>
       `<label style="display:block;padding:6px 0;font-size:13px"><input type="radio" name="mode" value="${k}" ${k === mode ? "checked" : ""} onchange="this.form.submit()"> <b>${m.label}</b> <span class="s">${m.note}</span></label>`).join("")}</form></div>`;

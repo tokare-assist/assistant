@@ -978,6 +978,9 @@
     }));
   }
   function prefetch() {
+    // 相手の返事待ち(最後が自分の発言)のときは先回りで作らない。押したときに作る(使わない案の費用を減らすため)
+    const real = readMessages().filter((m) => m.from !== "system");
+    if (real.length && real[real.length - 1].from === "me") return;
     pending = request(false);
     pending.then(() => go.classList.add("ready")).catch(() => { pending = null; });
   }

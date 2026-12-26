@@ -433,7 +433,7 @@ export async function makeOpenerLine(env, partner, profile) {
   });
   if (!r.ok) return "";
   const data = await r.json();
-  await recordCost(env, mdl, data.usage);
+  await recordCost(env, mdl, data.usage, "opener");
   const use = data.content.find((b) => b.type === "tool_use");
   const d = use ? parseDrafts(use.input) : [];
   return (d[0] && d[0][0]) || "";
@@ -458,7 +458,7 @@ export async function makeNudge(env, partner, messages, past = []) {
   });
   if (!r.ok) throw new Error(`Claude API ${r.status}`);
   const data = await r.json();
-  await recordCost(env, mdl, data.usage);
+  await recordCost(env, mdl, data.usage, "nudge");
   const use = data.content.find((b) => b.type === "tool_use");
   const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
   return drafts[0] || null;
@@ -507,7 +507,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
     throw new Error(`Claude からエラーが返りました(${r.status} ${why.slice(0, 120)})`);
   }
   const data = await r.json();
-  await recordCost(env, useModel, data.usage);
+  await recordCost(env, useModel, data.usage, auto ? "auto" : "draft");
   const use = data.content.find((b) => b.type === "tool_use");
   const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
   if (!drafts.length) throw new Error("案をうまく作れませんでした。もう一度押してください");
