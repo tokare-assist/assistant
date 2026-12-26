@@ -361,7 +361,7 @@ export async function statsPage(env, url) {
   const opener = (await env.KV.get("opener_text")) || "";
   const nudges = (await getJSON(env, "nudge_texts", null)) || [];
   const lineLink = (await env.KV.get("line_link")) || "";
-  const autoCard = `<div class="card"><h2>🤖 自動返信 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
+  const autoCard = `<div class="card"><h2>🤖 自動返信の設定 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
     <p style="font-size:13px;margin:0 0 8px">${pai && pai.ok
       ? "AIオンの人に、返信・追いメッセージを自動で送ります。"
       : "トーカレのプロフィールに「メッセージの返信はAIに手伝ってもらっています」のような一文(「AI」と「メッセージ」「返信」などを同じ文に)を書くと、AIオンの人に自動で返信するようになります。"}</p>
@@ -372,19 +372,18 @@ export async function statsPage(env, url) {
     <textarea id="nu" rows="3" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: 🥺🥺">${esc(nudges.join("\n"))}</textarea>
     <p style="font-size:13px;margin:12px 0 4px"><b>LINE の友だち追加リンク</b> <span class="s">任意。日時とお店が決まって LINE 交換に応じてもらえたら送ります(https://line.me/… の形)。空なら相手に ID か QR を聞きます</span></p>
     <input id="ll" value="${esc(lineLink)}" placeholder="https://line.me/ti/p/..." style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px">
-    <button id="off" type="button" style="margin:10px 0 0;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#888">AIを全員オフにする</button>
     <button id="sv" style="margin-top:8px;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#B08D57;color:#fff">保存</button> <span id="svm" class="s"></span>
     <script>{
       const t = ${JSON.stringify(url.searchParams.get("t") || "")};
       document.getElementById("off").onclick = async (e) => {
         if (e.target.dataset.done === "2") return;
-        if (e.target.dataset.ok !== "1") { e.target.dataset.ok = "1"; e.target.textContent = "もう一度押すと全員オフになります"; return; }
+        if (e.target.dataset.ok !== "1") { e.target.dataset.ok = "1"; e.target.textContent = "本当に全員止めますか？(もう一度押す)"; return; }
         if (e.target.dataset.done === "1") { // 元に戻す
           await fetch("/assist/alloff/undo", { method: "POST", headers: { "X-Assist-Token": t } });
           e.target.textContent = "元に戻しました"; e.target.dataset.done = "2"; return;
         }
         await fetch("/assist/alloff", { method: "POST", headers: { "X-Assist-Token": t } });
-        e.target.textContent = "全員オフにしました(押すと元に戻せます)"; e.target.dataset.done = "1";
+        e.target.textContent = "全員止めました(押すと元に戻せます)"; e.target.dataset.done = "1";
       };
       document.getElementById("sv").onclick = async () => {
         const m = document.getElementById("svm"); m.textContent = "保存中…";
@@ -409,7 +408,7 @@ export async function statsPage(env, url) {
     <form method="post" action="/assist/model?t=${tok}">${Object.entries(MODES).map(([k, m]) =>
       `<label style="display:block;padding:6px 0;font-size:13px"><input type="radio" name="mode" value="${k}" ${k === mode ? "checked" : ""} onchange="this.form.submit()"> <b>${m.label}</b> <span class="s">${m.note}</span></label>`).join("")}</form></div>`;
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>成績</title><style>
+<title>アシスタント</title><style>
 :root{--g:#B08D57;--bg:#fffaf1;--line:#efe5d3}
 body{margin:0;background:var(--bg);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#333}
 header{position:sticky;top:0;background:#1d1d1d;color:#e8d8b8;padding:12px 16px;font-weight:bold;display:flex;align-items:center;gap:8px;z-index:2}
@@ -428,13 +427,24 @@ h2{font-size:14px;margin:0 0 10px;color:#6d5631}
 .fun{display:flex;align-items:center;justify-content:space-between;text-align:center;gap:2px}
 .fun div{flex:1}.fun b{display:block;font-size:20px}.fun span{display:block;font-size:10px;color:#888}.fun small{font-size:11px;color:var(--g);font-weight:bold}
 .fun em{color:#ccc;font-style:normal}
+.nav{flex:1;display:block;text-decoration:none;color:#333;font-weight:bold;font-size:14px;background:#fff8ea;border:1px solid #e8d8b8;border-radius:12px;padding:10px}
+.nav small{display:block;font-weight:normal;font-size:11px;color:#888;margin-top:3px}
+.sec{font-size:13px;color:#999;margin:18px 4px 8px}
 table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right}
 </style></head><body>
-<header><a href="https://tokyo-calendar-date.jp/friend/index">‹</a>📊 成績</header>
+<header><a href="https://tokyo-calendar-date.jp/friend/index">‹</a>⚙️ アシスタント</header>
 <main>
-  <div class="card tip">💡 ${tip}</div>
+  <div class="card" style="display:flex;gap:8px">
+    <a class="nav" href="/assist/autolog?t=${tok}">🤖 自動返信の記録<small>AIが送ったメッセージと、直してほしい点のコメント</small></a>
+    <a class="nav" href="/assist/persona?t=${tok}">🧠 ナレッジ<small>AIが覚えたあなたのこと。直せます</small></a>
+  </div>
+  <div class="card" style="border-color:#f1c9c4"><h2 style="color:#b0453a">🛑 AIを全員止める</h2>
+    <p class="s" style="margin:0 0 8px">自動返信がおかしいときの緊急停止です。全員のAIがオフになります(あとで元に戻せます)。</p>
+    <button id="off" type="button" style="font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid #d9928a;background:#fff;color:#b0453a">全員止める</button></div>
   ${autoCard}
   ${costCard}
+  <h2 class="sec">📊 成績(いいね・マッチ)</h2>
+  <div class="card tip">💡 ${tip}</div>
   <div class="card"><h2>今日</h2><div class="big">
     <div><b>${likesOf(t)}</b><span>いいね</span></div><div><b>${t.match || 0}</b><span>新しいマッチ</span></div><div><b>${t.msg || 0}</b><span>メッセージ付き</span></div></div></div>
   <div class="card"><h2>この7日間</h2><div class="big">

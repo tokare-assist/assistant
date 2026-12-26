@@ -275,7 +275,8 @@
     const n = state.nudge.length;
     const nf = (state.fresh || []).length;
     // ボタンは3つだけ(新マッチの絞り込み・候補日・全部オフはやめた。候補日はトーク画面に、全部オフは成績・設定ページにある)
-    bar.innerHTML = `<button class="ta-autolog">🤖 自動返信の記録</button><button class="ta-know">🧠 ナレッジ</button><button class="ta-stats">📊 成績・設定</button><span class="ta-upd"></span>`
+    bar.innerHTML = `<button class="ta-stats">⚙️ アシスタント(設定・記録・成績)</button><span class="ta-upd"></span>`
+      + `<button class="ta-autolog" hidden></button><button class="ta-know" hidden></button>`
       + `<button class="ta-cal" hidden></button><button class="ta-off" hidden></button>`;
     bar.querySelector(".ta-stats").addEventListener("click", () => {
       location.href = WORKER + "/assist/stats?t=" + TOKEN;
