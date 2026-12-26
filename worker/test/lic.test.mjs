@@ -67,3 +67,18 @@ test("お試しの3日間は、ツールが最初に動いた日から数える"
   assert.ok(r.days >= 2, `残り日数: ${r.days}`);
   assert.ok(kv(env, "licenses")[k].started);
 });
+
+test("1年分の合言葉: その月のものが今月の合言葉になり、合言葉で延長できる", async () => {
+  const { monthPass } = await import("../src/lic.js");
+  const passes = "2027-01:SAKURA, 2027-02:UME, 2027-3:MOMO";
+  assert.equal(monthPass(passes, "2027-01"), "SAKURA");
+  assert.equal(monthPass(passes, "2027-03"), "MOMO");
+  assert.equal(monthPass(passes, "2027-04"), "");
+  const ym = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+  const env = makeEnv({ lic_settings: { passes: `${ym}:KONGETSU, 2099-01:MIRAI`, trialDays: "3" } });
+  const k = await keyOf(await apply(env, "d@example.com"));
+  const r = await (await call(env, "/lic/renew", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: k, pass: "kongetsu" }) })).json();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const bad = await (await call(env, "/lic/renew", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: k, pass: "MIRAI" }) })).json();
+  assert.equal(bad.ok, false, "先の月の合言葉はまだ使えない");
+});

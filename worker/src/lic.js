@@ -210,11 +210,26 @@ const SETTINGS_FIELDS = [
   ["join", "note のメンバーシップのURL", "例: https://note.com/xxxx/membership"],
   ["article", "紹介記事のURL(期限切れのお知らせに「紹介記事を読む」で出る)", "例: https://note.com/xxxx/n/xxxx"],
   ["pass", "今月の合言葉(メンバーシップ限定記事にも同じものを書く)", "例: SAKURA-12"],
+  ["passes", "1年分の合言葉(月:合言葉 をカンマ区切り。その月のものが自動で今月の合言葉になる)", "例: 2027-01:SAKURA, 2027-02:UME"],
 ];
 // 支払いは note のメンバーシップ(振込はやめた)。URL が未設定でも、販売者の note のメンバーシップを使う
 const DEFAULT_JOIN = "https://note.com/senobi_lab/membership";
 const DEFAULT_ARTICLE = "https://note.com/senobi_lab"; // 紹介記事を公開したら、管理画面の「紹介記事のURL」に入れる
-const settings = async (env) => { const s = (await getJSON(env, "lic_settings", {})) || {}; if (!s.join) s.join = DEFAULT_JOIN; return s; };
+// 合言葉は1年分まとめて入れておける(「2027-01:SAKURA, 2027-02:UME, …」)。その月のものが「今月の合言葉」になる
+export function monthPass(passes, ym) {
+  for (const part of String(passes || "").split(/[,\n、]+/)) {
+    const m = part.trim().match(/^(\d{4})-(\d{1,2})\s*[:：=]\s*(\S+)$/);
+    if (m && `${m[1]}-${m[2].padStart(2, "0")}` === ym) return m[3];
+  }
+  return "";
+}
+const settings = async (env) => {
+  const s = (await getJSON(env, "lic_settings", {})) || {};
+  if (!s.join) s.join = DEFAULT_JOIN;
+  const mp = monthPass(s.passes, jstDate().slice(0, 7));
+  if (mp) s.pass = mp;
+  return s;
+};
 const trialDays = (s) => {
   const n = parseInt(s.trialDays ?? "3", 10);
   return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 3;
@@ -355,7 +370,7 @@ async function adminPost(req, env, url) {
     await putJSON(env, "lic_settings", st);
   } else if (act === "settings") {
     const s = {};
-    for (const [k] of SETTINGS_FIELDS) s[k] = String(f.get(k) || "").slice(0, 200);
+    for (const [k] of SETTINGS_FIELDS) s[k] = String(f.get(k) || "").slice(0, k === "passes" ? 1500 : 200);
     await putJSON(env, "lic_settings", s);
   } else if (act === "issue") {
     // 申し込み(または手入力)から発行: 今日から1か月
