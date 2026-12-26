@@ -179,15 +179,18 @@ export async function assistApi(req, env, url) {
         const chats = (await getJSON(env, "chats", [])) || [];
         const en = (await getJSON(env, "enabled", {})) || {};
         const kl = (await getJSON(env, "known_last", {})) || {};
+        const all = url.searchParams.get("find") === "all"; // 本人の了解を得て、既読がつく人も含めて全員見る
         let checked = 0;
         for (const c of chats) {
-          if (!safeToOpen(c, en, kl) || checked >= 25) continue;
+          if ((!all && !safeToOpen(c, en, kl)) || checked >= 40) continue;
           checked++;
           const page = await fetchChat(env, c.id).catch(() => null);
+          if (page && all) { const r = page.messages.filter((x) => x.from !== "system"); if (r.length) kl[c.id] = String(r[r.length - 1].text || "").slice(0, 200); }
           const mine = page ? page.messages.filter((x) => x.from === "me").map((x) => x.text).join("\n") : "";
           const mm = mine.match(/https:\/\/line\.me\/[A-Za-z0-9_\/?=.~%-]+/);
-          if (mm) { link = mm[0]; await env.KV.put("line_link", link); break; }
+          if (mm && !link) { link = mm[0]; await env.KV.put("line_link", link); if (!all) break; }
         }
+        if (all) await env.KV.put("known_last", JSON.stringify(kl)).catch(() => {}); // 読んだ人は、これから裏で開いても既読が増えない
       }
     }
     return json({ link, found: !!link });
