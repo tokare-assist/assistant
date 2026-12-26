@@ -111,6 +111,7 @@ export async function assistApi(req, env, url) {
       nudge: await getJSON(env, "nudge_ids", []),
       updated: await getJSON(env, "chats_updated", ""),
       fresh: await getJSON(env, "first_ready", []),
+      learn: await (await import("./fast.js")).learning(env),
     });
   }
 
@@ -291,6 +292,7 @@ export async function assistApi(req, env, url) {
   if (url.pathname === "/assist/draft" && req.method === "POST") {
     const body = await req.json();
     try {
+      if (await (await import("./fast.js")).learning(env)) return json({ drafts: [], error: "いま過去のトークを学習中です。終わるまで少しお待ちください" }, 503);
       return json({ drafts: await makeDrafts(env, body) });
     } catch (e) {
       const msg = /abort|timeout/i.test(`${e.name} ${e.message}`) ? "時間がかかりすぎました。もう一度押してください"

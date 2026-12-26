@@ -58,6 +58,33 @@ NUDGE_HOURS_JST = {12, 21}  # 追いメッセージ案を出す時間帯(手動�
 _NORM = re.compile(r"\s|…|\.\.\.")
 
 
+def full_learn_run(t, limit=100):
+    """導入直後の学習。進み具合を learn_progress に書き、トーカレの画面に「学習中 ◯%」を出す。
+    学習中は自動送信・返信案を止める(中途半端なナレッジで送らないため)。"""
+    import time as _t
+    t0 = int(_t.time() * 1000)
+    prog = {"done": 0, "total": 0, "start": t0, "finished": False, "skipped": 0}
+    state.put("learn_progress", prog)
+    try:
+        allc = t.chat_list(limit=limit)
+        ok = [c for c in allc if not c.get("unread")]
+        prog.update(total=len(ok), skipped=len(allc) - len(ok))
+        state.put("learn_progress", prog)
+        seen = state.get("known_last", {}) or {}
+
+        def step(i):
+            prog["done"] = i
+            if i % 5 == 0 or i == len(ok):
+                state.put("learn_progress", prog)
+
+        persona.build(t, ok, limit_chats=limit, seen=seen, progress=step)
+        state.put("known_last", seen)
+        state.put("full_learned", True)
+    finally:
+        prog.update(done=prog["total"], finished=True, end=int(_t.time() * 1000))
+        state.put("learn_progress", prog)
+
+
 def _safe(chats):
     """裏で開いても既読が増えない人だけに絞る。
     トーク画面を開くと相手のメッセージが既読になるので、AIオン(自動返信)の人・まだメッセージのない新しいマッチ・
@@ -69,6 +96,8 @@ def _safe(chats):
         last = c.get("last", "") or ""
         b = _NORM.sub("", last)[:20]
         a = _NORM.sub("", known.get(c["id"], "") or "")
+        if c.get("unread") and not enabled.get(c["id"]):
+            continue  # 未読がある人は開かない(開くと既読がつく)
         if enabled.get(c["id"]) or "メッセージ交換を始めましょう" in last or (a and b and b in a):
             out.append(c)
     return out
@@ -247,12 +276,17 @@ def run():
         state.put("chats", chats[:LIST_SIZE])
         state.put("chats_updated", _now().strftime("%m/%d %H:%M"))
         # 本人のナレッジを1日1回まとめ直す(手動で「今すぐ更新」も可)
+        full_learn = os.environ.get("FULL_LEARN") == "1" and not state.get("full_learned")
         req = state.get("persona_request")
-        if os.environ.get("PERSONA") == "1" or req or persona.due():
+        if os.environ.get("PERSONA") == "1" or req or persona.due() or full_learn:
             if req:
                 state.delete("persona_request")
             try:
-                persona.build(t, _safe(chats))
+                if full_learn:
+                    # 導入直後の1回だけ: 過去のトークをまとめて読んで学習する。未読がある人は開かない(既読をつけない)
+                    full_learn_run(t)
+                else:
+                    persona.build(t, _safe(chats))
             except Exception:
                 traceback.print_exc()
         # iPhone の Safari から返信案を作るときに使う情報(メモは Worker 側で最新を足す)

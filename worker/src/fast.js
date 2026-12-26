@@ -157,9 +157,18 @@ const dayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10
 
 // 定期実行(10分ごと): AIオンの相手に新着があれば、案を作り、時間が来たら自動で返す。
 const MAX_PRE = 6;
+// 導入直後の学習中か(学習中は自動送信も返信案も止める)。1時間たっても終わらなければ止まったとみなして解除
+export async function learning(env) {
+  const p = await getJSON(env, "learn_progress", null);
+  if (!p || p.finished) return null;
+  if (Date.now() - (p.start || 0) > 3600e3) return null;
+  return p;
+}
+
 export async function precompute(env) {
   const { chats, fresh } = await refreshList(env);
   if (!fresh) return 0;
+  if (await learning(env)) return 0;
   // 新しいマッチを数えて、まだ送っていない人には1通目の案を先に作る
   await trackMatches(env, chats).catch(() => 0);
   const enabled = await getJSON(env, "enabled", {});
@@ -189,7 +198,22 @@ export async function precompute(env) {
       if (!page) return;
       known[c.id] = lastText(page.messages);
       const real = page.messages.filter((m) => m.from !== "system");
-      if (!real.length) return;
+      if (!real.length) {
+        // まだどちらも送っていない相手を AI オンにしたとき: 1通目(決まった挨拶 + プロフィールに触れた一言)を送る
+        const opener = await env.KV.get("opener_text");
+        if (!opener || !profileOk || (auto[c.id] && auto[c.id].opened)) return;
+        const profile = await fetchProfile(env, c.id);
+        const { makeOpenerLine } = await import("./assist.js");
+        const line = await makeOpenerLine(env, c, profile).catch(() => "");
+        const parts = line ? [opener, line] : [opener];
+        if (await fastSend(env, c.id, parts, { learn: false })) {
+          auto[c.id] = { opened: true };
+          known[c.id] = parts[parts.length - 1];
+          logs.push({ pid: c.id, name: c.name, kind: "opener", parts, prev: "" });
+          sent++;
+        }
+        return;
+      }
       if (real[real.length - 1].from === "me") {
         // 相手の返事待ち。2日以上止まっていたら、追いメッセージを1回だけ自動で送る(AIオンの人だけ)
         const prev = auto[c.id] || {};

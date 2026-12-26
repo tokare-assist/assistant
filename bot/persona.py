@@ -115,19 +115,26 @@ def _stats(pairs, rally=""):
             f"連投する割合 {multi:.0%} / 絵文字を含む割合 {emoji:.0%} / 「！」を含む割合 {excl:.0%}{rally}")
 
 
-def build(t, chats, limit_chats=100):
+def build(t, chats, limit_chats=100, seen=None, progress=None):
     """t: Toukare。直近の会話から本人のナレッジを作って保存する。"""
     # AI が自動で送った文は学習に使わない(自分の真似を自分で学ぶのを防ぐ)
     ai = {re.sub(r"\s", "", p) for e in (state.get("auto_log", []) or []) for p in (e.get("parts") or [])}
     pairs, per_chat = [], []
-    for c in chats[:limit_chats]:
+    for i, c in enumerate(chats[:limit_chats]):
         try:
-            ps = [(prev, [m for m in run if re.sub(r"\s", "", m) not in ai]) for prev, run in _pairs(t.chat(c["id"]))]
+            msgs = t.chat(c["id"])
+            if seen is not None:
+                real = [m for m in msgs if m["from"] != "system"]
+                if real:
+                    seen[c["id"]] = (real[-1]["text"] or "")[:200]  # 読んだ相手は、これから裏で開いても既読が増えない
+            ps = [(prev, [m for m in run if re.sub(r"\s", "", m) not in ai]) for prev, run in _pairs(msgs)]
             ps = [(prev, run) for prev, run in ps if run]
             pairs += ps
             per_chat.append(ps)
         except Exception:
-            continue
+            pass
+        if progress:
+            progress(i + 1)
     my = t.my_profile() if hasattr(t, "my_profile") else ""
     if len(pairs) < 5 and not my:
         return None

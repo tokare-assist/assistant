@@ -29,8 +29,24 @@ jobs:
     steps:
       - id: c
         run: echo "ok=${{ github.event_name == 'workflow_dispatch' || secrets.CONFIG != '' || secrets.TOUKARE_EMAIL != '' }}" >> "$GITHUB_OUTPUT"
-  setup:
+  test:
+    # 出す前のテスト。1つでも落ちたら、お客さんの環境は今のまま(新しい版を出さない)
     needs: gate
+    if: needs.gate.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt pytest
+      - run: bash scripts/test.sh
+  setup:
+    needs: [gate, test]
     if: needs.gate.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -139,6 +155,7 @@ jobs:
           python -m bot.check
         env:
           NOTIFY: "0"
+          FULL_LEARN: "1" # 導入直後の1回だけ、全員のトークを読んで学習する
       - name: 完了 → 導入リンク
         if: always()
         run: |

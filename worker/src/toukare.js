@@ -73,6 +73,7 @@ export function sameLast(known, listLast) {
 }
 export function safeToOpen(c, enabled, known) {
   if (enabled && enabled[c.id]) return true;
+  if (c.unread) return false; // 未読がある人は開かない(開くと既読がつく)
   if (/メッセージ交換を始めましょう/.test(c.last || "")) return true;
   return sameLast((known || {})[c.id], c.last);
 }
@@ -86,7 +87,18 @@ const strip = (h) => h.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
   .replace(/[ \t]+\n/g, "\n").trim();
 
+// 一覧の1行に未読のしるし(赤い数字のバッジなど)があるか。迷ったら未読扱い(開かない)
+export function rowUnread(row) {
+  if (/badge|unread|font-weight:\s*bold|<b>|<strong/i.test(row)) return true;
+  return /<(p|span|div)[^>]*>\s*\d{1,3}\s*<\/\1>/.test(row);
+}
+
 export function parseChatList(html) {
+  const rows = {};
+  for (const seg of html.split(/<li[\s>]/).slice(1)) {
+    const id = (seg.match(/\/friend\/chat\/(\d+)/) || [])[1];
+    if (id && !rows[id]) rows[id] = seg.slice(0, seg.indexOf("</li>") + 1 || undefined);
+  }
   const icons = {};
   for (const m of html.matchAll(/<a href="\/friend\/chat\/(\d+)"[^>]*style="[^"]*url\('?([^')]+)'?\)/g)) {
     icons[m[1]] = m[2].replace("_300x300", "_100x100");
@@ -102,7 +114,7 @@ export function parseChatList(html) {
     const nm = (spans[0] || "").match(/^(.+?)\s*(\d+)歳$/);
     out.push({
       id, name: nm ? nm[1] : spans[0] || id, age: nm ? nm[2] : "", sub: spans[1] || "", when: spans[2] || "",
-      last: divs[divs.length - 1] || "", icon: icons[id] || "",
+      last: divs[divs.length - 1] || "", icon: icons[id] || "", unread: rowUnread(rows[id] || ""),
     });
   }
   return out;

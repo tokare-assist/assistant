@@ -1,4 +1,4 @@
-import os, sys
+import os, sys, json
 os.environ.setdefault("WORKER_URL", "http://x"); os.environ.setdefault("API_SECRET", "x")
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from bot.toukare import parse_chat_list, parse_chat, parse_profile_script
@@ -143,3 +143,53 @@ def test_choice_examples(monkeypatch):
     ex = persona._examples()
     assert "直した後" in ex and "選ばなかった案: 家でゴロゴロ" in ex and "自分で書いて送った: マッチ嬉しいです！" in ex
     assert "全部選ばず自分で書いた" in persona._choices_text()
+
+
+ROW = '''<li style="margin:0 10px;" id="li_friend_{id}"><div style="overflow:hidden;position:relative;"><div style="width:70px;float:left;">
+<a href="/friend/chat/{id}" class="radius100" style="display:block;background:url('a_300x300.jpg') center;">{badge}</a></div>
+<a href="/friend/chat/{id}" style="display:block;margin-left:70px;"><div style="margin:10px 0 5px;"><span style="font-size:16px;">さくら 27歳</span><span style="font-size:11px;">会社員</span></div>
+<div style="position:absolute;top:5px;right:0;"><span style="font-size:11px;">12/26</span></div><div style="position:relative;">よろしくお願いします！</div></a></div></li>'''
+
+
+def test_unread_rows():
+    rows = ROW.format(id=1, badge="") + ROW.format(id=2, badge='<p class="radius100 alert_badge">1</p>')
+    c = {x["id"]: x for x in parse_chat_list(rows)}
+    assert c["1"]["unread"] is False and c["2"]["unread"] is True
+    assert c["1"]["name"] == "さくら" and c["1"]["last"] == "よろしくお願いします！"
+
+
+def test_safe_skips_unread(monkeypatch):
+    from bot import check
+    store = {"enabled": {"3": True}, "known_last": {"1": "よろしくお願いします！", "2": "よろしくお願いします！"}}
+    monkeypatch.setattr(check.state, "get", lambda k, d=None: store.get(k, d))
+    chats = [{"id": "1", "last": "よろしくお願いします！", "unread": False},
+             {"id": "2", "last": "よろしくお願いします！", "unread": True},
+             {"id": "3", "last": "x", "unread": True}]
+    assert [c["id"] for c in check._safe(chats)] == ["1", "3"]  # 未読でも AI オンの人は開く(自動返信のため)
+
+
+def test_full_learn_progress(monkeypatch):
+    """導入直後の学習: 未読の人は読まない・進み具合を書く・最後は必ず「終わった」にする"""
+    from bot import check
+    store, writes = {}, []
+
+    def put(k, v):
+        store[k] = json.loads(json.dumps(v))
+        if k == "learn_progress":
+            writes.append(dict(store[k]))
+    monkeypatch.setattr(check.state, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(check.state, "put", put)
+    read = []
+
+    class T:
+        def chat_list(self, limit):
+            return [{"id": str(i), "last": "x", "unread": i % 4 == 0} for i in range(1, 13)]
+    def fake_build(t, chats, limit_chats, seen, progress):
+        for i, c in enumerate(chats):
+            read.append(c["id"]); seen[c["id"]] = "x"; progress(i + 1)
+    monkeypatch.setattr(check.persona, "build", fake_build)
+    check.full_learn_run(T())
+    assert "4" not in read and "8" not in read and len(read) == 9
+    assert writes[-1]["finished"] and writes[-1]["done"] == 9 and writes[-1]["skipped"] == 3
+    assert any(0 < w["done"] < 9 and not w["finished"] for w in writes)  # 途中経過も出る
+    assert store["full_learned"] is True and set(store["known_last"]) == set(read)

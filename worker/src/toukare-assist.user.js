@@ -160,7 +160,69 @@
       api("/assist/update", {}).then(() => { u.approved = true; updateBanner(); }).catch(() => { e.target.textContent = "もう一度"; });
     };
   }
-  loadState().then(updateBanner);
+  loadState().then(() => { updateBanner(); learnOverlay(); });
+
+  // ---------- 導入直後の学習(「学習中 ◯%」の画面。終わるまで AI の機能は休み) ----------
+  const LEARN_TIPS = ["文体と語尾のクセ", "絵文字の使い方", "メッセージの長さ", "よく使う言い回し", "デートに誘うタイミング", "集合時間やお店の好み", "趣味や話題"];
+  let learnPoll = null, learnMini = false;
+  function learnOverlay() {
+    const p = state.learn;
+    let o = document.getElementById("ta-learn");
+    if (!p) {
+      if (o && o.dataset.mode === "run") {
+        // 今ちょうど終わった: 完了の画面を出す
+        o.dataset.mode = "done";
+        o.innerHTML = '<div class="tl-card"><div class="tl-big">✅</div><div class="tl-h">学習が終わりました</div>'
+          + '<div class="tl-s">あなたらしい、精度の高いAIの準備ができました。これから返信案も自動返信も、学んだ内容で動きます。</div>'
+          + '<button class="tl-go">はじめる</button></div>';
+        o.querySelector(".tl-go").onclick = () => o.remove();
+      }
+      if (learnPoll) { clearInterval(learnPoll); learnPoll = null; }
+      return;
+    }
+    if (!o) {
+      o = document.createElement("div");
+      o.id = "ta-learn";
+      document.body.appendChild(o);
+      const st = document.createElement("style");
+      st.textContent = `#ta-learn{position:fixed;inset:0;z-index:99998;background:rgba(10,10,14,.82);display:flex;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,"Hiragino Sans",sans-serif}
+        #ta-learn.mini{inset:auto 8px auto 8px;top:calc(env(safe-area-inset-top,0px) + 8px);background:none;padding:0;display:block}
+        #ta-learn .tl-card{background:#141418;color:#f3e7c9;border:1px solid ${GOLD};border-radius:16px;padding:22px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+        #ta-learn.mini .tl-card{max-width:none;padding:8px 12px;border-radius:12px;text-align:left;display:flex;align-items:center;gap:10px}
+        #ta-learn .tl-big{font-size:40px;line-height:1;margin-bottom:8px;animation:tlb 1.6s ease-in-out infinite}
+        @keyframes tlb{50%{transform:scale(1.12)}}
+        @media(prefers-reduced-motion:reduce){#ta-learn .tl-big,#ta-learn .tl-bar i{animation:none}}
+        #ta-learn .tl-h{font-size:17px;font-weight:700;margin-bottom:12px}
+        #ta-learn .tl-bar{height:12px;border-radius:6px;background:#2a2a30;overflow:hidden;margin:6px 0}
+        #ta-learn.mini .tl-bar{flex:1;height:8px;margin:0}
+        #ta-learn .tl-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8a6a3a,${GOLD},#f3dfa8);border-radius:6px;transition:width .8s}
+        #ta-learn .tl-pct{font-size:28px;font-weight:800;color:#f3dfa8;font-variant-numeric:tabular-nums}
+        #ta-learn.mini .tl-pct{font-size:14px}
+        #ta-learn .tl-s{font-size:13px;color:#c9bfa8;line-height:1.6;margin-top:8px}
+        #ta-learn .tl-tip{font-size:13px;color:#f3dfa8;margin-top:10px;min-height:1.6em}
+        #ta-learn .tl-go,#ta-learn .tl-min{margin-top:14px;background:${GOLD};color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:15px;font-weight:700}
+        #ta-learn .tl-min{background:none;color:#9a917e;font-size:12px;font-weight:400;padding:6px;margin-top:8px}`;
+      document.head.appendChild(st);
+    }
+    o.dataset.mode = "run";
+    o.className = learnMini ? "mini" : "";
+    const pct = p.total ? Math.min(99, Math.floor((p.done / p.total) * 100)) : 0;
+    const left = p.total && p.done > 2 ? Math.max(1, Math.round(((Date.now() - p.start) / p.done) * (p.total - p.done) / 60000)) : null;
+    if (learnMini) {
+      o.innerHTML = `<div class="tl-card"><span>🧠 学習中</span><div class="tl-bar"><i style="width:${pct}%"></i></div><span class="tl-pct">${pct}%</span></div>`;
+      o.querySelector(".tl-card").onclick = () => { learnMini = false; learnOverlay(); };
+    } else {
+      const tip = LEARN_TIPS[Math.floor(Date.now() / 4000) % LEARN_TIPS.length];
+      o.innerHTML = `<div class="tl-card"><div class="tl-big">🧠</div><div class="tl-h">AIがあなたの過去のトークを学習中</div>`
+        + `<div class="tl-pct">${pct}%</div><div class="tl-bar"><i style="width:${pct}%"></i></div>`
+        + `<div class="tl-s">${p.total ? `${p.done} / ${p.total} 人分を読みました` : "準備しています…"}${left ? ` ・ あと約${left}分` : ""}</div>`
+        + `<div class="tl-tip">いま覚えていること: ${tip}</div>`
+        + `<div class="tl-s">終わると、あなたらしい精度の高いAIになります。それまでAIの機能はお休みです。<br>未読のトークは開かないので、既読はつきません。</div>`
+        + `<button class="tl-min">トーカレだけ先に使う</button></div>`;
+      o.querySelector(".tl-min").onclick = () => { learnMini = true; learnOverlay(); };
+    }
+    if (!learnPoll) learnPoll = setInterval(() => loadState().then(learnOverlay), 8000);
+  }
 
   // ---------- 自動返信までのゲージ(1秒ごとに動く) ----------
   function tickTimers() {

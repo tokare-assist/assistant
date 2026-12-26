@@ -15,6 +15,17 @@ STORAGE_KEY = "session_storage"
 
 # ---------- 画面の読み取り(ブラウザなしでテストできる純粋な関数) ----------
 
+_ROW_TAG = re.compile(r"<[a-z]+[^>]*>")
+
+
+def row_unread(row_html):
+    """一覧の1行に未読のしるし(赤い数字のバッジなど)があるか。
+    ふだんの行には無い印(badge / unread / 太字 / 数字だけの小さな札)があれば未読とみなす。迷ったら未読扱い(開かない)。"""
+    if re.search(r"badge|unread|font-weight:\s*bold|<b>|<strong", row_html, re.I):
+        return True
+    return bool(re.search(r"<(p|span|div)[^>]*>\s*\d{1,3}\s*</\1>", row_html))
+
+
 def parse_chat_list(html):
     """メッセージ一覧ページ(/friend/index)から相手の一覧を取り出す。"""
     soup = BeautifulSoup(html, "html.parser")
@@ -39,7 +50,9 @@ def parse_chat_list(html):
         divs = a.find_all("div", recursive=False)
         last = divs[-1].get_text(" ", strip=True) if divs else ""
         nm = re.match(r"(.+?)\s*(\d+)歳$", name_age)
+        li = a.find_parent("li") or a
         chats.append({
+            "unread": row_unread(str(li)),
             "id": pid,
             "name": nm.group(1) if nm else name_age,
             "age": nm.group(2) if nm else "",
