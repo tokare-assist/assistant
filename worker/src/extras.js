@@ -224,7 +224,8 @@ export async function trackMatches(env, chats) {
       // 挨拶文が設定されていて、プロフィールで AI に手伝ってもらっていると伝えている場合だけ。
       const opener = await env.KV.get("opener_text");
       const told = ((await getJSON(env, "profile_ai", null)) || {}).ok;
-      if (opener && told && !real.length) {
+      const since = Number((await env.KV.get("opener_since")) || 0);
+      if (opener && told && !real.length && v.at >= since) { // 設定した後にマッチした人だけ
         const profile = await fetchProfile(env, c.id);
         const line = await makeOpenerLine(env, c, profile).catch(() => "");
         const parts = line ? [opener, line] : [opener];

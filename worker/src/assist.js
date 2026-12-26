@@ -101,7 +101,10 @@ export async function assistApi(req, env, url) {
   if (url.pathname === "/assist/opener") {
     if (req.method === "POST") {
       const { text } = await req.json();
-      if (text && String(text).trim()) await env.KV.put("opener_text", String(text).trim().slice(0, 300));
+      if (text && String(text).trim()) {
+        if (!(await env.KV.get("opener_text"))) await env.KV.put("opener_since", String(Date.now()));
+        await env.KV.put("opener_text", String(text).trim().slice(0, 300));
+      }
       else await env.KV.delete("opener_text");
     }
     return json({ text: (await env.KV.get("opener_text")) || "" });
