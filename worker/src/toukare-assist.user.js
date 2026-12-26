@@ -888,7 +888,7 @@
   // AIオンなのに、まだ「AIが返信します」と伝えていないトークでは、自動返信が始まらないことを知らせる
   function disclosureHint() {
     if (!state.enabled[pid]) return;
-    const told = readMessages().some((m) => m.from === "me" && /AI|ＡＩ|エーアイ/i.test(m.text || ""));
+    const told = readMessages().some((m) => m.from === "me" && /AI|ＡＩ|エーアイ/.test(m.text || ""));
     if (!told && !state.profileAi) note("自動返信は、プロフィールの自己紹介に「AI」と書くか、このトークで「AI」を含むメッセージを送ったあとに始まります");
   }
   auto.addEventListener("click", () => {

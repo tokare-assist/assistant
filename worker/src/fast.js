@@ -98,7 +98,7 @@ export { carousel };
 //   書いていなくても、そのトークで自分が「AI」を含むメッセージを送っている → その人
 const AUTO_MIN = 15, AUTO_MAX = 60;   // 分
 const AUTO_DAY_CAP = 12;               // 1人あたり1日の自動返信の上限(相手もボットだった時の暴走よけ)
-const DISCLOSED = /AI|ＡＩ|エーアイ/i;
+const DISCLOSED = /AI|ＡＩ|エーアイ/; // 大文字の AI だけ(mail などの ai に反応しないように)
 const rand = (a, b) => a + Math.random() * (b - a);
 function dueAt(now) {
   let t = now + rand(AUTO_MIN, AUTO_MAX) * 60e3;
