@@ -111,7 +111,7 @@ function dueAt(now) {
   }
   return Math.round(t);
 }
-// 自分のプロフィール編集ページに「AI」と書いてあるか(6時間ごとに見直す)
+// 自分のプロフィール編集ページに「AI」と書いてあるか(最初の1回と、確かめ直しを頼まれたときだけ見る)
 // プロフィールの文のうち「AI」を含むものを取り出す
 export async function profileAiLines(env) {
   const r = await tk(env, "/account/edit");
@@ -121,7 +121,7 @@ export async function profileAiLines(env) {
 }
 export async function profileDisclosed(env, force = false) {
   const c = (await getJSON(env, "profile_ai", null)) || null;
-  if (!force && c && Date.now() - c.at < 6 * 3600e3) return c.ok;
+  if (!force && c) return c.ok; // 定期的には見直さない(確かめ直すのは /assist/profile_check を開いたときだけ)
   try {
     const r = await tk(env, "/account/edit");
     if (r.status !== 200) return c ? c.ok : false;
