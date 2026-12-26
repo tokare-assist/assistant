@@ -193,3 +193,11 @@ def test_full_learn_progress(monkeypatch):
     assert writes[-1]["finished"] and writes[-1]["done"] == 9 and writes[-1]["skipped"] == 3
     assert any(0 < w["done"] < 9 and not w["finished"] for w in writes)  # 途中経過も出る
     assert store["full_learned"] is True and set(store["known_last"]) == set(read)
+
+
+def test_odd_row_is_treated_as_unread():
+    """見たことのない印が付いた行(ほかの行と形がちがう行)は、念のため開かない"""
+    odd = ROW.format(id=9, badge='<em class="x">!</em>')
+    rows = "".join(ROW.format(id=i, badge="") for i in range(1, 4)) + odd
+    c = {x["id"]: x for x in parse_chat_list(rows)}
+    assert [k for k, v in c.items() if v["unread"]] == ["9"]

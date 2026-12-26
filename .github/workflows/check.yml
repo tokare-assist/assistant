@@ -16,6 +16,10 @@ on:
         description: "本人のナレッジを今すぐまとめ直す"
         required: false
         default: ""
+      full_learn:
+        description: "過去のトークをまとめて読んで学習し直す(1回だけ。未読の人は読まない)"
+        required: false
+        default: ""
       only:
         description: "この相手だけすぐ返信案を作る(相手のID)"
         required: false
@@ -70,3 +74,4 @@ jobs:
           ONLY: ${{ inputs.only }}
           NUDGE_ONLY: ${{ inputs.nudge }}
           PERSONA: ${{ inputs.persona }}
+          FULL_LEARN: ${{ inputs.full_learn }}

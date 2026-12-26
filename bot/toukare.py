@@ -52,6 +52,7 @@ def parse_chat_list(html):
         nm = re.match(r"(.+?)\s*(\d+)歳$", name_age)
         li = a.find_parent("li") or a
         chats.append({
+            "_sig": "".join(_ROW_TAG.findall(re.sub(r"url\([^)]*\)|/friend/chat/\d+|li_friend_\d+", "", str(li)))),
             "unread": row_unread(str(li)),
             "id": pid,
             "name": nm.group(1) if nm else name_age,
@@ -61,6 +62,15 @@ def parse_chat_list(html):
             "last": last,
             "icon": icons.get(pid, ""),
         })
+    # ふだんの行と形がちがう行(見たことのない印が付いている行)も、念のため未読扱いにして開かない
+    if len(chats) >= 3:
+        from collections import Counter
+        common = Counter(c["_sig"] for c in chats).most_common(1)[0][0]
+        for c in chats:
+            if c["_sig"] != common and "メッセージ交換を始めましょう" not in c["last"]:
+                c["unread"] = True
+    for c in chats:
+        c.pop("_sig", None)
     return chats
 
 
