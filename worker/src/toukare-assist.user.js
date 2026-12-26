@@ -146,7 +146,7 @@
         nw.textContent = "🆕 1通目の案あり";
         pill.after(nw);
       }
-      if (state.nudge.includes(pid)) {
+      if (false) { // 🔔 返信待ちの目印はやめた(AIオンの人には追いメッセージを自動で送る)
         const bell = document.createElement("span");
         bell.className = "ta-bell";
         bell.textContent = "🔔";
@@ -198,7 +198,7 @@
     bar.id = "ta-top";
     const n = state.nudge.length;
     const nf = (state.fresh || []).length;
-    bar.innerHTML = `<button class="ta-filter" data-k="nudge">🔔<span class="lbl"> 返信待ち</span> ${n}</button>${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
+    bar.innerHTML = `${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
     bar.querySelector(".ta-stats").addEventListener("click", () => {
       location.href = WORKER + "/assist/stats?t=" + TOKEN;
     });
@@ -866,7 +866,7 @@
   }
 
   function paintHint() {
-    if (!state.nudge.includes(pid) || panel.querySelector(".ta-hint")) return;
+    return; // 🔔 返信待ちの表示はやめた
     const h = document.createElement("span");
     h.className = "ta-hint";
     h.textContent = "🔔 返信待ち";

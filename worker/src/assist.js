@@ -366,6 +366,41 @@ async function rememberSeen(env, pid, text) {
   await env.KV.put("known_last", JSON.stringify(known)).catch(() => {});
 }
 
+const NUDGE_SYSTEM = `あなたは、マッチングアプリ「東カレデート」を使っている男性ユーザー本人のための返信アシスタントです。
+本人が最後にメッセージを送ってから、相手の返信が2日以上ありません。相手が返し忘れているだけかもしれないので、
+「軽い追いメッセージ」を1つだけ作ります。
+
+守ること:
+- 催促・責める感じ・「返信まだかな？」のような直接的な言い方は絶対にしない。
+- 新しい軽い話題や、前の話題の続きで、相手が気軽に返せる一言にする(1〜2文、短く)。
+- 本人の普段の口調・長さ・絵文字の使い方を真似る。1〜2通。
+- 過去に送った追いメッセージと似た言い回しにしない。
+- 本人の事実(予定・仕事など)を勝手に作らない。
+- 答えは必ず submit_drafts ツールで、案は1つだけ返す。`;
+
+// 返信が止まっている相手への追いメッセージ案(1案)
+export async function makeNudge(env, partner, messages, past = []) {
+  const samples = (await getJSON(env, "style_samples", [])) || [];
+  const hist = messages.filter((m) => m.from !== "system").slice(-30)
+    .map((m) => `${m.from === "me" ? "自分" : "相手"}: ${String(m.text || "").slice(0, 200)}`).join("\n");
+  const text = `# 相手\n${partner.name || ""} ${partner.age ? partner.age + "歳" : ""} ${partner.sub || ""}\n\n`
+    + `# 自分の普段のメッセージ(文体見本)\n${samples.slice(-30).map((x) => "- " + x).join("\n") || "(まだなし)"}\n\n`
+    + `# 以前この相手に送った追いメッセージ(これと似せない)\n${past.map((x) => "- " + x).join("\n") || "(なし)"}\n\n`
+    + `# このトークの履歴(古い順)\n${hist}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(25000),
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 600, system: NUDGE_SYSTEM,
+      tools: [DRAFT_TOOL], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text }] }),
+  });
+  if (!r.ok) throw new Error(`Claude API ${r.status}`);
+  const data = await r.json();
+  const use = data.content.find((b) => b.type === "tool_use");
+  const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+  return drafts[0] || null;
+}
+
 export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh }) {
   if (!fresh) {
     const hit = await cachedDrafts(env, pid, messages);

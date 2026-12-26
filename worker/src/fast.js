@@ -1,7 +1,7 @@
 // GitHub Actions を使わずに Worker だけで済ませる速い処理。
 // うまくいかなかったとき(ログイン切れなど)は false を返し、呼び出し側が GitHub Actions に任せる。
-import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk } from "./toukare.js";
-import { makeDrafts, cachedDrafts } from "./assist.js";
+import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk, sameLast } from "./toukare.js";
+import { makeDrafts, cachedDrafts, makeNudge } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
 import { trackMatches, bump as bumpStats } from "./extras.js";
 
@@ -132,17 +132,41 @@ export async function profileDisclosed(env, force = false) {
     return ok;
   } catch (e) { return c ? c.ok : false; }
 }
+// メッセージの日時(日本時間の ms)。日付の区切りは「12/15」「2025/12/15」「今日」「昨日」
+function lastMineAt(messages) {
+  const now = new Date(Date.now() + 9 * 3600e3);
+  let at = null;
+  for (const m of messages) {
+    if (m.from !== "me") continue;
+    const d = m.date || "", tm = (m.time || "").match(/(\d{1,2}):(\d{2})/);
+    let y = now.getUTCFullYear(), mo = now.getUTCMonth() + 1, da = now.getUTCDate();
+    const mm = d.match(/(?:(\d{4})[/年])?(\d{1,2})[/月](\d{1,2})/);
+    if (/昨日/.test(d)) { const t = new Date(now.getTime() - 86400e3); y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; da = t.getUTCDate(); }
+    else if (mm && !/今日/.test(d)) { y = mm[1] ? +mm[1] : y; mo = +mm[2]; da = +mm[3]; }
+    let t = Date.UTC(y, mo - 1, da, tm ? +tm[1] : 0, tm ? +tm[2] : 0) - 9 * 3600e3;
+    if (mm && !mm[1] && t > Date.now() + 86400e3) t = Date.UTC(y - 1, mo - 1, da, tm ? +tm[1] : 0, tm ? +tm[2] : 0) - 9 * 3600e3;
+    at = t;
+  }
+  return at;
+}
+const NUDGE_AFTER_H = 48, NUDGE_UNTIL_D = 10;
 const dayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 // 定期実行(10分ごと): AIオンの相手に新着があれば、案を作り、時間が来たら自動で返す。
-const MAX_PRE = 4;
+const MAX_PRE = 6;
 export async function precompute(env) {
   const { chats, fresh } = await refreshList(env);
   if (!fresh) return 0;
   // 新しいマッチを数えて、まだ送っていない人には1通目の案を先に作る
   await trackMatches(env, chats).catch(() => 0);
   const enabled = await getJSON(env, "enabled", {});
-  const targets = chats.slice(0, 20).filter((c) => enabled[c.id]);
+  // AIオンの人を、新着がありそうな人(一覧の最後の文が変わった人)を先に、残りは回ごとに順番を回して見る
+  const onList = chats.filter((c) => enabled[c.id]);
+  const kl = (await getJSON(env, "known_last", {})) || {};
+  const changed = onList.filter((c) => !sameLast(kl[c.id], c.last));
+  const rest = onList.filter((c) => !changed.includes(c));
+  const off = rest.length ? Math.floor(Date.now() / 600e3) % rest.length : 0;
+  const targets = [...changed, ...rest.slice(off), ...rest.slice(0, off)];
   const autoBefore = (await getJSON(env, "auto_reply", {})) || {};
   const auto = JSON.parse(JSON.stringify(autoBefore));
   const knownBefore = (await getJSON(env, "known_last", {})) || {};
@@ -157,7 +181,32 @@ export async function precompute(env) {
       if (!page) return;
       known[c.id] = lastText(page.messages);
       const real = page.messages.filter((m) => m.from !== "system");
-      if (!real.length || real[real.length - 1].from === "me") { if (auto[c.id]) auto[c.id] = { day: auto[c.id].day, n: auto[c.id].n }; return; } // 相手の返事待ち
+      if (!real.length) return;
+      if (real[real.length - 1].from === "me") {
+        // 相手の返事待ち。2日以上止まっていたら、追いメッセージを1回だけ自動で送る(AIオンの人だけ)
+        const prev = auto[c.id] || {};
+        const lastId = real[real.length - 1].id;
+        const at = lastMineAt(page.messages);
+        const hours = at ? (Date.now() - at) / 3600e3 : 0;
+        const ok = profileOk || real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""));
+        if (!ok || !real.some((m) => m.from === "them") || hours < NUDGE_AFTER_H || hours > NUDGE_UNTIL_D * 24
+            || prev.nudged) { // 追いメッセージは、相手から返事が来るまでに1回だけ
+          auto[c.id] = { day: prev.day, n: prev.n, ...(prev.nudged ? { nudged: prev.nudged } : {}) };
+          return;
+        }
+        if (prev.nudgeFor !== lastId) { auto[c.id] = { day: prev.day, n: prev.n, nudgeFor: lastId, at: dueAt(Date.now()) }; return; }
+        if (Date.now() < prev.at) return;
+        const past = (await getJSON(env, `nudge_sent:${c.id}`, [])) || [];
+        const parts = await makeNudge(env, c, page.messages, past);
+        if (!parts || !parts.length) return;
+        if (await fastSend(env, c.id, parts)) {
+          await putJSON(env, `nudge_sent:${c.id}`, [...past, ...parts].slice(-10));
+          known[c.id] = parts[parts.length - 1];
+          auto[c.id] = { day: prev.day, n: prev.n, nudged: true };
+          sent++;
+        }
+        return;
+      }
       const key = real[real.length - 1].id;
       let drafts = await cachedDrafts(env, c.id, page.messages);
       if (!drafts) {
