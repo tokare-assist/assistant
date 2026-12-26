@@ -127,6 +127,16 @@ export async function assistApi(req, env, url) {
     if (u) await env.KV.put("update_approved", u.latest);
     return json({ ok: !!u });
   }
+  // 自動返信の一覧・コメント・トーク画面の🤖マーク
+  if (url.pathname === "/assist/autolog") return (await import("./autolog.js")).autoLogPage(env, url);
+  if (url.pathname === "/assist/autolog/comment" && req.method === "POST") {
+    const { id, comment } = await req.json();
+    const r = await (await import("./autolog.js")).commentToRule(env, String(id || ""), String(comment || ""));
+    return json(r || { error: "not found" });
+  }
+  if (url.pathname === "/assist/autotexts") {
+    return json({ texts: await (await import("./autolog.js")).autoTexts(env, url.searchParams.get("pid") || "") });
+  }
   // 返信案のモデル(成績ページのラジオボタンから)
   if (url.pathname === "/assist/model") {
     if (req.method === "POST") {

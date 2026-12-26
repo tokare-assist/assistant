@@ -280,6 +280,8 @@ export async function trackMatches(env, chats) {
           knownLast[c.id] = parts[parts.length - 1];
           await putJSON(env, "known_last", knownLast);
           await bump(env, { opener: 1 });
+          const { logAuto } = await import("./autolog.js");
+          await logAuto(env, [{ pid: c.id, name: c.name, kind: "opener", parts, prev: "" }]);
           continue;
         }
       }

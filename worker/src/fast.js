@@ -4,6 +4,7 @@ import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk, same
 import { makeDrafts, cachedDrafts, makeNudge } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
 import { trackMatches, bump as bumpStats } from "./extras.js";
+import { logAuto } from "./autolog.js";
 
 const getJSON = async (env, key, def = null) => {
   const v = await env.KV.get(key);
@@ -176,6 +177,8 @@ export async function precompute(env) {
   const knownBefore = (await getJSON(env, "known_last", {})) || {};
   const known = { ...knownBefore };
   let made = 0, sent = 0;
+  const logs = [];
+  const herLast = (msgs) => { const t = msgs.filter((m) => m.from === "them"); return t.length ? String(t[t.length - 1].text || "").slice(0, 200) : ""; };
   const profileOk = targets.length ? await profileDisclosed(env) : false;
   const work = [];
   for (const c of targets) {
@@ -210,6 +213,7 @@ export async function precompute(env) {
           await putJSON(env, `nudge_sent:${c.id}`, [...past, ...parts].slice(-10));
           known[c.id] = parts[parts.length - 1];
           auto[c.id] = { day: prev.day, n: prev.n, nc: nc + 1 };
+          logs.push({ pid: c.id, name: c.name, kind: "nudge", parts, prev: herLast(real) });
           sent++;
         }
         return;
@@ -241,6 +245,7 @@ export async function precompute(env) {
         delete a.at;
         known[c.id] = parts[parts.length - 1];
         await putJSON(env, `handled:${c.id}`, key);
+        logs.push({ pid: c.id, name: c.name, kind: "reply", parts, prev: herLast(real) });
         sent++;
       } else {
         a.fail = (a.fail || 0) + 1;
@@ -252,5 +257,6 @@ export async function precompute(env) {
   if (JSON.stringify(auto) !== JSON.stringify(autoBefore)) await putJSON(env, "auto_reply", auto);
   if (JSON.stringify(known) !== JSON.stringify(knownBefore)) await putJSON(env, "known_last", known);
   if (sent) await bumpStats(env, { autosent: sent });
+  await logAuto(env, logs);
   return made;
 }

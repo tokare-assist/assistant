@@ -274,11 +274,14 @@
     bar.id = "ta-top";
     const n = state.nudge.length;
     const nf = (state.fresh || []).length;
-    bar.innerHTML = `${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
+    bar.innerHTML = `${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-autolog">🤖<span class="lbl"> 自動返信</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
     bar.querySelector(".ta-stats").addEventListener("click", () => {
       location.href = WORKER + "/assist/stats?t=" + TOKEN;
     });
     bar.querySelector(".ta-upd").textContent = state.updated ? "更新 " + state.updated.split(" ").pop() : "";
+    bar.querySelector(".ta-autolog").addEventListener("click", () => {
+      location.href = WORKER + "/assist/autolog?t=" + TOKEN;
+    });
     bar.querySelector(".ta-know").addEventListener("click", () => {
       location.href = WORKER + "/assist/persona?t=" + TOKEN;
     });
@@ -960,6 +963,32 @@
     auto.textContent = on ? "AI オン" : "AI";
   }
   loadState().then(paintAuto);
+  // AI が自動で送ったメッセージに小さなロボットの印(自分の画面だけ。相手には見えない)
+  const ROBOT = '<svg viewBox="0 0 24 24" width="13" height="13" aria-label="AIが送信" style="vertical-align:-2px">'
+    + '<line x1="12" y1="2.5" x2="12" y2="5.5" stroke="#B08D57" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="2.4" r="1.4" fill="#B08D57"/>'
+    + '<rect x="4" y="6" width="16" height="13" rx="4.5" fill="#B08D57"/><circle cx="9" cy="12.3" r="1.8" fill="#fff"/><circle cx="15" cy="12.3" r="1.8" fill="#fff"/>'
+    + '<rect x="2" y="10.5" width="2" height="4" rx="1" fill="#B08D57"/><rect x="20" y="10.5" width="2" height="4" rx="1" fill="#B08D57"/></svg>';
+  let aiTexts = [];
+  const normT = (t) => String(t || "").replace(/\s/g, "");
+  function markAi() {
+    if (!aiTexts.length) return;
+    document.querySelectorAll("#messages > li").forEach((li) => {
+      if (li.dataset.taAi || !(li.id || "").startsWith("message_")) return;
+      const st = (li.getAttribute("style") || "").replace(/\s/g, "");
+      if (!st.includes("text-align:right")) return;
+      const body = li.querySelector('div[style*="word-break"]');
+      if (!body || !aiTexts.includes(normT(body.innerText))) return;
+      li.dataset.taAi = "1";
+      const m = document.createElement("span");
+      m.className = "ta-ai";
+      m.style.cssText = "display:inline-block;margin:0 4px;opacity:.9";
+      m.innerHTML = ROBOT;
+      const tm = li.querySelector('[style*="font-size:9px"]'); // 時刻の横に出す
+      if (tm) tm.prepend(m); else body.parentElement.insertBefore(m, body);
+    });
+  }
+  api("/assist/autotexts?pid=" + pid).then((r) => { aiTexts = (r.texts || []).map(normT); markAi(); }).catch(() => {});
+  new MutationObserver(markAi).observe(document.getElementById("messages") || document.body, { childList: true, subtree: true });
   // 開いたトークの最後のメッセージを「本人が見た」として覚えておく(裏の処理が既読をつけないように)
   setTimeout(() => {
     const real = readMessages().filter((m) => m.from !== "system");
