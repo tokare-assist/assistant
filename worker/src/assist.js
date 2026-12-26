@@ -97,7 +97,7 @@ export async function assistApi(req, env, url) {
   }
 
   // 月額ライセンスが切れていたら、ここから先の機能は止める
-  if (!(await licenseState(env)).ok) return json({ error: "ご利用期限が切れています。お振込みで再開します" }, 402);
+  if (!(await licenseState(env)).ok) return json({ error: "ご利用期限が切れています。東カレの画面の入力欄に「今月の合言葉」を入れると再開します" }, 402);
 
   if (url.pathname === "/assist/state") {
     return json({

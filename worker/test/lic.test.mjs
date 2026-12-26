@@ -39,3 +39,19 @@ test("メールを変えて申し込み直しても、同じ東カレのアカ�
   assert.equal((await chk(k2, "ACCT2", "i2")).ok, true, "別の東カレのアカウントなら使える");
   assert.equal((await chk(k1, "ACCT1", "i1")).ok, true, "1回目のキーは引き続き使える");
 });
+
+test("お試しが切れたら、東カレの画面に「お試し終了」とメンバーシップ・紹介記事へのリンクと合言葉の欄が出る", async () => {
+  const { expiredScript } = await import("../src/lic.js");
+  const js = expiredScript({ ok: false, reason: "expired", trial: true, until: "2026-12-30", mode: "note", join: "https://note.com/x/membership", article: "https://note.com/x/n/abc" });
+  assert.match(js, /3日間の無料お試しが終わりました/);
+  assert.match(js, /メンバーシップに入る/);
+  assert.match(js, /紹介記事を読む/);
+  assert.match(js, /今月の合言葉/);
+  assert.doesNotMatch(js, /振込/);
+});
+
+test("特商法の表記に振込や Gmail が残っていない", async () => {
+  const html = await (await call(makeEnv({}), "/lic/law")).text();
+  assert.doesNotMatch(html, /振込|Gmail/);
+  assert.match(html, /note のメンバーシップ/);
+});

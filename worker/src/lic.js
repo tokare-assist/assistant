@@ -1,4 +1,4 @@
-// 月額ライセンス(銀行振込)
+// 月額ライセンス(note のメンバーシップ+合言葉。以前の銀行振込の処理も残している)
 // ・販売者(あなた)の Worker: 申し込みページ / 特商法の表記 / 管理画面 / 期限の確認窓口 を持つ
 // ・お客さんの Worker: LICENSE_SERVER(販売者の URL)と LICENSE_KEY が設定されていれば、期限を確かめて切れていたら止める
 // LICENSE_SERVER が空の Worker は「販売者」として動く(期限チェックなし)。
@@ -43,7 +43,7 @@ export async function licenseState(env) {
     const inst = [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
     const r = await fetch(`${env.LICENSE_SERVER}/lic/check?key=${encodeURIComponent(env.LICENSE_KEY)}&inst=${inst}&acct=${encodeURIComponent(env.TOUKARE_ID || "")}`, { signal: AbortSignal.timeout(8000) });
     const d = await r.json();
-    const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "bank", join: d.join || "", at: Date.now(), key: env.LICENSE_KEY };
+    const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "note", join: d.join || "", article: d.article || "", trial: !!d.trial, at: Date.now(), key: env.LICENSE_KEY };
     await putJSON(env, "lic_cache", v);
     return v;
   } catch (e) {
@@ -58,10 +58,14 @@ function noticeScript(st, expired) {
   if (st.reason === "nokey") msg = "ライセンスキーが設定されていません。CONFIG に LICENSE_KEY を足して、セットアップをもう一度実行してください。";
   else if (st.reason === "trialused") msg = "この東カレのアカウントは、もうお試しを使っています。続けるには note のメンバーシップに入り、限定記事の「今月の合言葉」を入れてください。";
   else if (st.reason === "other") msg = "このライセンスキーは別の環境で使われています。1つのキーは1人(1つの環境)でのみ使えます。入れ直した場合は販売者にご連絡ください。";
-  else if (expired) msg = note ? `ご利用期限(${st.until || "—"})が切れています。メンバーシップ限定記事の「今月の合言葉」を入れると、すぐ再開します。` : `ご利用期限(${st.until || "—"})が切れています。お振込みを確認でき次第、自動で再開します。`;
-  else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。` + (note ? "メンバーシップ限定記事の「今月の合言葉」を入れると1か月延びます。" : "継続はお振込みで。");
-  const canRenew = note && !["nokey", "other"].includes(st.reason);
-  const link = note && st.join ? `<br><a href="${esc(st.join)}" style="color:#e8c88e">メンバーシップのページ</a>` : st.apply ? `<br><a href="${esc(st.apply)}" style="color:#e8c88e">お申し込み・お振込み先</a>` : "";
+  else if (expired && st.trial) msg = "3日間の無料お試しが終わりました。続けて使うには、note のメンバーシップ(月額5,000円)に入り、メンバー限定記事の「今月の合言葉」を下の欄に入れてください。入れるとすぐ再開します。";
+  else if (expired) msg = `ご利用期限(${st.until || "—"})が切れました。メンバー限定記事の「今月の合言葉」を下の欄に入れると、すぐ再開します。`;
+  else if (st.trial) msg = `無料お試しは ${st.days <= 0 ? "今日まで" : `あと${st.days}日`}です。続けて使うには、note のメンバーシップに入って「今月の合言葉」を入れてください。`;
+  else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。メンバー限定記事の「今月の合言葉」を入れると1か月延びます。`;
+  const canRenew = !["nokey", "other"].includes(st.reason);
+  const btn = "display:inline-block;margin:8px 8px 0 0;padding:7px 14px;border-radius:16px;text-decoration:none;font-weight:bold;font-size:14px";
+  const link = (st.join ? `<br><a href="${esc(st.join)}" target="_blank" style="${btn};background:#B08D57;color:#fff">メンバーシップに入る(月額5,000円)</a>` : "")
+    + (st.article ? `<a href="${esc(st.article)}" target="_blank" style="${btn};border:1px solid #B08D57;color:#e8c88e">紹介記事を読む</a>` : "");
   const html = `<b>東カレアシスタント</b><br>${esc(msg)}${link}` + (canRenew
     ? `<div style="display:flex;gap:6px;margin-top:8px"><input placeholder="今月の合言葉" style="flex:1;min-width:0;font-size:16px;padding:6px 8px;border-radius:8px;border:1px solid #B08D57;background:#fff;color:#222"><button data-go style="border:0;border-radius:16px;background:#B08D57;color:#fff;padding:6px 14px;font-size:14px">更新</button></div><div data-r style="font-size:12px;margin-top:4px"></div>` : "");
   return `(() => {
@@ -160,7 +164,7 @@ async function check(env, url) {
     await putJSON(env, "licenses", all);
   }
   const st = await settings(env);
-  return new Response(JSON.stringify({ ok: days >= 0, until: lic.until, days, reason: days >= 0 ? "" : "expired", apply, ...modeOf(st) }), { headers: J });
+  return new Response(JSON.stringify({ ok: days >= 0, until: lic.until, days, reason: days >= 0 ? "" : "expired", apply, trial: !!lic.trial, ...modeOf(st) }), { headers: J });
 }
 
 // note のメンバーシップで続ける人: 今月の合言葉を入れると、そのキーを1か月延ばす(同じ合言葉では1回だけ)
@@ -192,17 +196,19 @@ const SETTINGS_FIELDS = [
   ["address", "所在地", "空欄なら「請求があれば遅滞なく開示します」と表示"],
   ["phone", "電話番号", "空欄なら「請求があれば遅滞なく開示します」と表示"],
   ["trialDays", "無料お試しの日数(0でお試しなし)", "3"],
-  ["join", "note のメンバーシップのURL(入れると note 払いになる)", "例: https://note.com/xxxx/membership"],
+  ["join", "note のメンバーシップのURL", "例: https://note.com/xxxx/membership"],
+  ["article", "紹介記事のURL(期限切れのお知らせに「紹介記事を読む」で出る)", "例: https://note.com/xxxx/n/xxxx"],
   ["pass", "今月の合言葉(メンバーシップ限定記事にも同じものを書く)", "例: SAKURA-12"],
 ];
 // 支払いは note のメンバーシップ(振込はやめた)。URL が未設定でも、販売者の note のメンバーシップを使う
 const DEFAULT_JOIN = "https://note.com/senobi_lab/membership";
+const DEFAULT_ARTICLE = "https://note.com/senobi_lab"; // 紹介記事を公開したら、管理画面の「紹介記事のURL」に入れる
 const settings = async (env) => { const s = (await getJSON(env, "lic_settings", {})) || {}; if (!s.join) s.join = DEFAULT_JOIN; return s; };
 const trialDays = (s) => {
   const n = parseInt(s.trialDays ?? "3", 10);
   return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 3;
 };
-const modeOf = (s) => (s.join ? { mode: "note", join: s.join } : { mode: "bank" });
+const modeOf = (s) => ({ mode: "note", join: s.join, article: s.article || DEFAULT_ARTICLE });
 const addDays = (ymd, n) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
 const norm = (x) => String(x || "").toLowerCase().replace(/[\s　・.]/g, "");
 
@@ -317,10 +323,10 @@ async function lawPage(env) {
   const hide = "請求があった場合は遅滞なく開示します";
   const rows = [
     ["販売事業者", s.seller || "(準備中)"], ["所在地", s.address || hide], ["電話番号", s.phone || hide], ["メールアドレス", s.email || "(準備中)"],
-    ["販売価格", `月額 ${PRICE.toLocaleString()}円(税込)${trialDays(s) ? `。お申し込みから${trialDays(s)}日間は無料でお試しいただけます(お一人様1回)` : ""}`], ["商品代金以外の必要料金", "振込手数料、インターネット接続料金、Claude API の利用料(お客様のアカウントに直接請求されます)"],
-    ["支払方法", s.join ? "note のメンバーシップ(note の決済方法に準じます)" : "銀行振込(前払い)"], ["支払時期", "ご利用開始前・各月の更新前"], ["提供時期", "入金確認後、メールでライセンスキーをお送りします"],
-    ["返品・キャンセル", "デジタル商品の性質上、入金後の返金には応じかねます。次月分のお振込みをしなければ自動で終了します"],
-    ["動作環境", "iPhone(Safari)/ Android(Firefox)/ パソコン(Chrome・Edge・Firefox)。東カレのアカウントと Gmail が必要です"],
+    ["販売価格", `月額 ${PRICE.toLocaleString()}円(税込)${trialDays(s) ? `。お申し込みから${trialDays(s)}日間は無料でお試しいただけます(お一人様1回)` : ""}`], ["商品代金以外の必要料金", "インターネット接続料金、Claude API の利用料(お客様のアカウントに直接請求されます)"],
+    ["支払方法", "note のメンバーシップ(note の決済方法に準じます)"], ["支払時期", "note のメンバーシップの規定に準じます(毎月)"], ["提供時期", "お申し込み後、画面にライセンスキーを表示します。継続はメンバー限定記事の合言葉で延長します"],
+    ["返品・キャンセル", "デジタル商品の性質上、お支払い後の返金には応じかねます。note のメンバーシップを解約すれば、次の更新から終了します"],
+    ["動作環境", "iPhone(Safari)推奨。Android(Firefox)・パソコン(Chrome・Edge・Firefox)でも動作します。東カレのアカウントが必要です"],
   ];
   return new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>特定商取引法に基づく表記</title>${STYLE}</head><body><header>特定商取引法に基づく表記</header><main><div class="card"><table>
 ${rows.map(([k, v]) => `<tr><th style="width:9em">${k}</th><td>${esc(v)}</td></tr>`).join("")}</table></div></main></body></html>`, { headers: H });
