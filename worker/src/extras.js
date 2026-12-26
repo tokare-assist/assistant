@@ -144,7 +144,7 @@ const plainText = (t) => t
 const idsIn = (t) => [...new Set((t.match(/profile_open\((\d+)\)/g) || []).map((x) => x.match(/\d+/)[0]))];
 
 function skipReason(cfg, text) {
-  if (cfg.noPay !== false) {
+  if (cfg.noPay === true) { // はじめはオフ
     const m = text.match(/初回デート費用\s*(\S+)/);
     if (m && m[1].includes("男性が全て支払う")) return "初回デート費用";
   }

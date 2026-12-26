@@ -570,7 +570,9 @@
       #ta-pop.liked .heart{opacity:1;transform:scale(1)}
     `;
     document.head.appendChild(st);
-    const cfg = Object.assign({ count: 200, noPay: true, ng: "", ai: false, aiPrefs: "", aiMin: 60 }, LS("like_cfg") || {});
+    const cfg = Object.assign({ count: 200, noPay: false, ng: "", ai: false, aiPrefs: "", aiMin: 60 }, LS("like_cfg") || {});
+    // 「男性が全て支払う人は飛ばす」は、はじめはオフ(前の版でオンのまま保存された設定も1回だけオフに戻す)
+    if (!cfg.payV) { cfg.noPay = false; cfg.payV = 2; }
     const DONE_KEY = modeKey === "thanks" ? "thanked" : "liked2";
     const done = new Set(LS(DONE_KEY) || []);
 
