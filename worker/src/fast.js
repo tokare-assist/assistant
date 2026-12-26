@@ -1,7 +1,7 @@
 // GitHub Actions を使わずに Worker だけで済ませる速い処理。
 // うまくいかなかったとき(ログイン切れなど)は false を返し、呼び出し側が GitHub Actions に任せる。
 import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk, sameLast } from "./toukare.js";
-import { makeDrafts, cachedDrafts, makeNudge } from "./assist.js";
+import { makeDrafts, cachedDrafts, makeNudge, SCHED } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
 import { trackMatches, bump as bumpStats } from "./extras.js";
 import { logAuto } from "./autolog.js";
@@ -136,11 +136,11 @@ export async function profileDisclosed(env, force = false) {
   } catch (e) { return c ? c.ok : false; }
 }
 // メッセージの日時(日本時間の ms)。日付の区切りは「12/15」「2025/12/15」「今日」「昨日」
-function lastMineAt(messages) {
+function lastMineAt(messages, who = "me") {
   const now = new Date(Date.now() + 9 * 3600e3);
   let at = null;
   for (const m of messages) {
-    if (m.from !== "me") continue;
+    if (m.from !== who) continue;
     const d = m.date || "", tm = (m.time || "").match(/(\d{1,2}):(\d{2})/);
     let y = now.getUTCFullYear(), mo = now.getUTCMonth() + 1, da = now.getUTCDate();
     const mm = d.match(/(?:(\d{4})[/年])?(\d{1,2})[/月](\d{1,2})/);
@@ -231,8 +231,25 @@ export async function precompute(env) {
         return;
       }
       let a = auto[c.id];
-      if (!a || a.key !== key || a.wait) { auto[c.id] = { key, from: Date.now(), at: dueAt(Date.now()), day: a && a.day, n: a && a.n }; return; }
+      // 日時・お店・待ち合わせなど会う段取りの質問は、相手のメッセージから3〜7分で返す(デートが決まりかけているので待たせない)
+      const sched = SCHED.test(herLast(real));
+      if (!a || a.key !== key || a.wait) {
+        let at;
+        if (sched) {
+          const herAt = lastMineAt(page.messages, "them") || Date.now();
+          at = Math.max(Date.now(), herAt + rand(3, 7) * 60e3);
+          const h = new Date(at + 9 * 3600e3).getUTCHours();
+          if (h >= 4 && h < 9) at = dueAt(at); // 朝4〜9時は避ける
+        } else at = dueAt(Date.now());
+        a = auto[c.id] = { key, from: Date.now(), at, day: a && a.day, n: a && a.n, sched };
+        if (!sched || at > Date.now() + 60e3) return; // 段取りの質問で時間が来ていれば、この回で送る
+      }
       if (Date.now() < a.at) return;
+      if (sched) { // 最新のカレンダーで作り直す
+        const profile = await fetchProfile(env, c.id);
+        drafts = await makeDrafts(env, { pid: c.id, partner: c, messages: page.messages, profile, photo: page.photo, auto: true, fresh: true });
+        made++;
+      }
       const today = dayKey();
       if (a.day !== today) { a.day = today; a.n = 0; }
       if ((a.n || 0) >= AUTO_DAY_CAP) return;

@@ -449,6 +449,11 @@ async function rememberSeen(env, pid, text) {
 // 敬語/タメ口は相手に合わせる(全部の文づくりに入れる)
 export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。";
 
+// LINE 交換のタイミング(早すぎると「誰だっけ」になり、遅すぎると当日の連絡が不便)
+export const LINE_RULE = "LINE交換: 会う日時とお店(場所)が決まるまでは自分から言い出さない。決まったら、次の返信で一度だけ「当日連絡とりやすいようにLINE交換しませんか？」と軽く提案する。相手から聞かれたら、いつでも応じる。";
+// 会う段取りの質問(日時・お店・待ち合わせ)
+export const SCHED = /何時|何日|いつ|空いて|あいて|日程|候補|お店|どこで|どこに|どこか|待ち合わせ|予約|集合|曜日|時から|時間/;
+
 const NUDGE_SYSTEM = `あなたは、マッチングアプリ「東カレデート」を使っている男性ユーザー本人のための返信アシスタントです。
 本人が最後にメッセージを送ってから、相手の返信が2日以上ありません。相手が返し忘れているだけかもしれないので、
 「軽い追いメッセージ」を1つだけ作ります。
@@ -513,12 +518,19 @@ export async function makeNudge(env, partner, messages, past = []) {
 }
 
 export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh, model, auto }) {
-  if (!fresh) {
+  const lastThem = (messages || []).filter((m) => m.from === "them").pop();
+  const sched = !!lastThem && SCHED.test(lastThem.text || "");
+  if (!fresh && !sched) { // 日程の話は、カレンダーが変わっているかもしれないので作り直す
     const hit = await cachedDrafts(env, pid, messages);
     if (hit) return hit;
   }
   const ctx = await getJSON(env, "assist_ctx", {});
   if (!ctx.system) throw new Error("準備中です。少し待ってからもう一度押してください");
+  // 日程の話のときは、Google カレンダーを今読み直して候補日を最新にする(さっき入った予定とかぶらないように)
+  if (sched) {
+    const { refreshCalendar } = await import("./calendar.js");
+    await refreshCalendar(env).catch(() => false);
+  }
   const samples = await getJSON(env, "style_samples", []);
   const text = buildPrompt({ partner, messages, profile, slots: await currentSlots(env, ctx), split: true });
   const system = [
@@ -531,7 +543,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
   const call = async (withPhoto) => {
     const content = [];
     if (withPhoto && photo) content.push({ type: "image", source: { type: "url", url: photo } });
-    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n答えは必ず submit_drafts ツールで返してください。" });
+    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n" + LINE_RULE + "\n答えは必ず submit_drafts ツールで返してください。" });
     return fetch("https://api.anthropic.com/v1/messages", {
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",
