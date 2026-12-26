@@ -216,7 +216,7 @@
         tm.dataset.pid = pid;
         pill.after(tm);
       }
-      if ((state.fresh || []).includes(pid)) {
+      if (false) { // 「🆕 1通目の案あり」はやめた(新しいマッチには1通目を自動で送る)
         const nw = document.createElement("span");
         nw.className = "ta-new";
         nw.textContent = "🆕 1通目の案あり";
@@ -274,7 +274,9 @@
     bar.id = "ta-top";
     const n = state.nudge.length;
     const nf = (state.fresh || []).length;
-    bar.innerHTML = `${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-autolog">🤖<span class="lbl"> 自動返信</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
+    // ボタンは3つだけ(新マッチの絞り込み・候補日・全部オフはやめた。候補日はトーク画面に、全部オフは成績・設定ページにある)
+    bar.innerHTML = `<button class="ta-autolog">🤖 自動返信の記録</button><button class="ta-know">🧠 ナレッジ</button><button class="ta-stats">📊 成績・設定</button><span class="ta-upd"></span>`
+      + `<button class="ta-cal" hidden></button><button class="ta-off" hidden></button>`;
     bar.querySelector(".ta-stats").addEventListener("click", () => {
       location.href = WORKER + "/assist/stats?t=" + TOKEN;
     });

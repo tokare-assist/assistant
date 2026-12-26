@@ -269,7 +269,7 @@ export async function trackMatches(env, chats) {
       const opener = await env.KV.get("opener_text");
       const told = ((await getJSON(env, "profile_ai", null)) || {}).ok;
       const since = Number((await env.KV.get("opener_since")) || 0);
-      if (opener && told && !real.length && v.at >= since) { // 設定した後にマッチした人だけ
+      if (opener && told && !real.length) { // まだどちらも送っていない、1週間以内のマッチ
         const profile = await fetchProfile(env, c.id);
         const line = await makeOpenerLine(env, c, profile).catch(() => "");
         const parts = line ? [opener, line] : [opener];
@@ -372,9 +372,15 @@ export async function statsPage(env, url) {
     <textarea id="nu" rows="3" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: 🥺🥺">${esc(nudges.join("\n"))}</textarea>
     <p style="font-size:13px;margin:12px 0 4px"><b>LINE の友だち追加リンク</b> <span class="s">任意。日時とお店が決まって LINE 交換に応じてもらえたら送ります(https://line.me/… の形)。空なら相手に ID か QR を聞きます</span></p>
     <input id="ll" value="${esc(lineLink)}" placeholder="https://line.me/ti/p/..." style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px">
+    <button id="off" type="button" style="margin:10px 0 0;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #ccc;background:#fff;color:#888">AIを全員オフにする</button>
     <button id="sv" style="margin-top:8px;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#B08D57;color:#fff">保存</button> <span id="svm" class="s"></span>
     <script>{
       const t = ${JSON.stringify(url.searchParams.get("t") || "")};
+      document.getElementById("off").onclick = async (e) => {
+        if (e.target.dataset.ok !== "1") { e.target.dataset.ok = "1"; e.target.textContent = "もう一度押すと全員オフになります"; return; }
+        await fetch("/assist/alloff", { method: "POST", headers: { "X-Assist-Token": t } });
+        e.target.textContent = "全員オフにしました";
+      };
       document.getElementById("sv").onclick = async () => {
         const m = document.getElementById("svm"); m.textContent = "保存中…";
         try {
