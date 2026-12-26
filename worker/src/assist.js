@@ -446,6 +446,9 @@ async function rememberSeen(env, pid, text) {
   await env.KV.put("known_last", JSON.stringify(known)).catch(() => {});
 }
 
+// 敬語/タメ口は相手に合わせる(全部の文づくりに入れる)
+export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。";
+
 const NUDGE_SYSTEM = `あなたは、マッチングアプリ「東カレデート」を使っている男性ユーザー本人のための返信アシスタントです。
 本人が最後にメッセージを送ってから、相手の返信が2日以上ありません。相手が返し忘れているだけかもしれないので、
 「軽い追いメッセージ」を1つだけ作ります。
@@ -454,6 +457,7 @@ const NUDGE_SYSTEM = `あなたは、マッチングアプリ「東カレデー�
 - 催促・責める感じ・「返信まだかな？」のような直接的な言い方は絶対にしない。
 - 新しい軽い話題や、前の話題の続きで、相手が気軽に返せる一言にする(1〜2文、短く)。
 - 本人の普段の口調・長さ・絵文字の使い方を真似る。1〜2通。
+- ${TONE_RULE}
 - 過去に送った追いメッセージと似た言い回しにしない。
 - 本人の事実(予定・仕事など)を勝手に作らない。
 - 答えは必ず submit_drafts ツールで、案は1つだけ返す。`;
@@ -527,7 +531,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
   const call = async (withPhoto) => {
     const content = [];
     if (withPhoto && photo) content.push({ type: "image", source: { type: "url", url: photo } });
-    content.push({ type: "text", text: text + "\n\n答えは必ず submit_drafts ツールで返してください。" });
+    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n答えは必ず submit_drafts ツールで返してください。" });
     return fetch("https://api.anthropic.com/v1/messages", {
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",
