@@ -122,11 +122,13 @@
     document.querySelectorAll(".ta-timer").forEach((el) => {
       const a = state.auto && state.auto[el.dataset.pid];
       if (!a) { el.remove(); return; }
-      const left = a.at - Date.now();
+      // 送るのは10分ごとの確認のとき。時刻を過ぎていたら、次の確認(+1分の余裕)までを数える
+      const target = a.at > Date.now() ? a.at : Math.ceil(Date.now() / 600e3) * 600e3 + 60e3;
+      const left = target - Date.now();
       const done = Math.max(0, Math.min(1, (Date.now() - a.from) / Math.max(1, a.at - a.from)));
       const label = a.kind === "nudge" ? "追いメッセ" : "次の返信";
       let t;
-      if (left <= 0) t = "まもなく送信";
+      if (left <= 0) t = "送信中…";
       else {
         const s = Math.ceil(left / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
         t = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0");
@@ -136,7 +138,7 @@
     });
   }
   setInterval(tickTimers, 1000);
-  setInterval(() => loadState().then(tickTimers), 5 * 60 * 1000); // 予定が変わったら5分ごとに取り直す
+  setInterval(() => loadState().then(tickTimers), 60 * 1000); // 送ったら消えるように1分ごとに取り直す
 
   // ---------- メッセージ一覧: オン/オフと🔔 ----------
   function decorateList() {
