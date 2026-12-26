@@ -160,6 +160,15 @@ export async function assistApi(req, env, url) {
     }
     return json({ texts: (await getJSON(env, "nudge_texts", null)) || [] });
   }
+  // LINE の友だち追加リンク(任意)。LINE交換に応じてもらえたときに送る
+  if (url.pathname === "/assist/line_link") {
+    if (req.method === "POST") {
+      const { link } = await req.json();
+      const v = String(link || "").trim();
+      if (/^https:\/\/line\.me\//.test(v)) await env.KV.put("line_link", v.slice(0, 200)); else await env.KV.delete("line_link");
+    }
+    return json({ link: (await env.KV.get("line_link")) || "" });
+  }
   // マッチ直後に自動で送る挨拶文(空にすると自動の1通目は止まる)
   if (url.pathname === "/assist/opener") {
     if (req.method === "POST") {
@@ -450,7 +459,7 @@ async function rememberSeen(env, pid, text) {
 export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。";
 
 // LINE 交換のタイミング(早すぎると「誰だっけ」になり、遅すぎると当日の連絡が不便)
-export const LINE_RULE = "LINE交換: 会う日時とお店(場所)が決まるまでは自分から言い出さない。決まったら、次の返信で一度だけ「当日連絡とりやすいようにLINE交換しませんか？」と軽く提案する。相手から聞かれたら、いつでも応じる。";
+export const LINE_RULE = "LINE交換: 会う日時とお店(場所)が決まるまでは自分から言い出さない。決まったら、次の返信で一度だけ「当日連絡とりやすいようにLINE交換しませんか？」と軽く提案する。相手から聞かれたら、いつでも応じる。\n集合時間: 時間を提案するときは30分単位(19:00、19:30 など)にする。";
 // 会う段取りの質問(日時・お店・待ち合わせ)
 export const SCHED = /何時|何日|いつ|空いて|あいて|日程|候補|お店|どこで|どこに|どこか|待ち合わせ|予約|集合|曜日|時から|時間/;
 
@@ -540,10 +549,12 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
       cache_control: { type: "ephemeral" } },
   ];
   const useModel = model || (await pickModel(env, !!auto));
+  const link = (await env.KV.get("line_link")) || "";
+  const lineLink = link ? `\n相手がLINE交換に応じたら、この友だち追加リンクを送る: ${link}(最初に「東カレの〇〇です」と送ってね、と一言添える)` : "\n相手がLINE交換に応じたら、自分のLINEのIDやリンクは書かず「IDかQR送ってもらえますか？」と聞く。";
   const call = async (withPhoto) => {
     const content = [];
     if (withPhoto && photo) content.push({ type: "image", source: { type: "url", url: photo } });
-    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n" + LINE_RULE + "\n答えは必ず submit_drafts ツールで返してください。" });
+    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n" + LINE_RULE + lineLink + "\n答えは必ず submit_drafts ツールで返してください。" });
     return fetch("https://api.anthropic.com/v1/messages", {
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",

@@ -360,6 +360,7 @@ export async function statsPage(env, url) {
   const pai = (await getJSON(env, "profile_ai", null)) || null;
   const opener = (await env.KV.get("opener_text")) || "";
   const nudges = (await getJSON(env, "nudge_texts", null)) || [];
+  const lineLink = (await env.KV.get("line_link")) || "";
   const autoCard = `<div class="card"><h2>🤖 自動返信 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
     <p style="font-size:13px;margin:0 0 8px">${pai && pai.ok
       ? "AIオンの人に、返信・追いメッセージを自動で送ります。"
@@ -369,6 +370,8 @@ export async function statsPage(env, url) {
     <textarea id="op" rows="2" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: マッチ嬉しいです。〇〇と言います。よろしくお願いします！">${esc(opener)}</textarea>
     <p style="font-size:13px;margin:12px 0 4px"><b>追いメッセージ</b> <span class="s">1行に1通。3日返事がないたびに上から順に送ります(最大3回)。空なら AI が考えて1回だけ</span></p>
     <textarea id="nu" rows="3" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: 🥺🥺">${esc(nudges.join("\n"))}</textarea>
+    <p style="font-size:13px;margin:12px 0 4px"><b>LINE の友だち追加リンク</b> <span class="s">任意。日時とお店が決まって LINE 交換に応じてもらえたら送ります(https://line.me/… の形)。空なら相手に ID か QR を聞きます</span></p>
+    <input id="ll" value="${esc(lineLink)}" placeholder="https://line.me/ti/p/..." style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px">
     <button id="sv" style="margin-top:8px;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#B08D57;color:#fff">保存</button> <span id="svm" class="s"></span>
     <script>{
       const t = ${JSON.stringify(url.searchParams.get("t") || "")};
@@ -377,6 +380,7 @@ export async function statsPage(env, url) {
         try {
           const h = { "Content-Type": "application/json", "X-Assist-Token": t };
           await fetch("/assist/opener", { method: "POST", headers: h, body: JSON.stringify({ text: document.getElementById("op").value }) });
+          await fetch("/assist/line_link", { method: "POST", headers: h, body: JSON.stringify({ link: document.getElementById("ll").value }) });
           await fetch("/assist/nudge_texts", { method: "POST", headers: h, body: JSON.stringify({ texts: document.getElementById("nu").value.split("\n") }) });
           m.textContent = "保存しました";
         } catch (e) { m.textContent = "保存できませんでした"; }
