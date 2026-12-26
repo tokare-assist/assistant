@@ -55,3 +55,15 @@ test("特商法の表記に振込や Gmail が残っていない", async () => {
   assert.doesNotMatch(html, /振込|Gmail/);
   assert.match(html, /note のメンバーシップ/);
 });
+
+test("お試しの3日間は、ツールが最初に動いた日から数える", async () => {
+  const env = makeEnv({});
+  const k = await keyOf(await apply(env, "c@example.com"));
+  const all = kv(env, "licenses");
+  all[k].until = "2000-01-01"; // キーを出した日から数えると、もう切れている状態にする
+  env.store.set("licenses", JSON.stringify(all));
+  const r = await (await call(env, `/lic/check?key=${k}&inst=i9&acct=A9`)).json();
+  assert.equal(r.ok, true);
+  assert.ok(r.days >= 2, `残り日数: ${r.days}`);
+  assert.ok(kv(env, "licenses")[k].started);
+});

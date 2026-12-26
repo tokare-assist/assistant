@@ -156,6 +156,17 @@ async function check(env, url) {
     if (used[acct] && used[acct] !== key) return new Response(JSON.stringify({ ok: false, reason: "trialused", until: lic.until, apply, ...modeOf(await settings(env)) }), { headers: J });
     if (!used[acct]) { used[acct] = key; await putJSON(env, "trial_accts", used); }
   }
+  // お試しの3日間は、キーを出した日ではなく「ツールが実際に動き始めた日」から数える(導入に手間取っても試す時間が減らない)
+  if (lic.trial && !lic.started && inst) {
+    const allT = await getJSON(env, "licenses", {});
+    const st0 = await settings(env);
+    if (allT[key]) {
+      allT[key].started = jstDate();
+      allT[key].until = addDays(jstDate(), Math.max(1, trialDays(st0)) - 1);
+      await putJSON(env, "licenses", allT);
+      lic.until = allT[key].until;
+    }
+  }
   const days = daysLeft(lic.until);
   const all = await getJSON(env, "licenses", {});
   if (all[key] && (all[key].seen !== jstDate() || (inst && !all[key].inst))) {
@@ -291,7 +302,7 @@ async function applySubmit(req, env, url) {
     await putJSON(env, "licenses", all);
     trials.push({ email: a.email, kana: "", at: today });
     await putJSON(env, "lic_trials", trials.slice(-2000));
-    return show(`お試しのライセンスキー(${days}日間・${esc(all[k].until)}まで)`, k, "続ける場合は note のメンバーシップに入り、東カレの画面の入力欄に「今月の合言葉」を入れてください。");
+    return show(`お試しのライセンスキー(導入して動き始めた日から${days}日間)`, k, "続ける場合は note のメンバーシップに入り、東カレの画面の入力欄に「今月の合言葉」を入れてください。");
   }
   const trials = await getJSON(env, "lic_trials", []);
   // お試しは1人1回: 同じメール・同じ振込名義では出さない
