@@ -233,7 +233,7 @@ export async function precompute(env) {
       let a = auto[c.id];
       // 日時・お店・待ち合わせなど会う段取りの質問は、相手のメッセージから3〜7分で返す(デートが決まりかけているので待たせない)
       const sched = SCHED.test(herLast(real));
-      if (!a || a.key !== key || a.wait) {
+      if (!a || a.key !== key || a.wait || (sched && !a.sched)) { // 段取りの質問だと後からわかった予定も早める
         let at;
         if (sched) {
           const herAt = lastMineAt(page.messages, "them") || Date.now();
