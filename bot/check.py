@@ -58,7 +58,7 @@ NUDGE_HOURS_JST = {12, 21}  # 追いメッセージ案を出す時間帯(手動�
 _NORM = re.compile(r"\s|…|\.\.\.")
 
 
-def full_learn_run(t, limit=150, want=60):
+def full_learn_run(t, limit=200, want=100):
     """導入直後の学習。進み具合を learn_progress に書き、トーカレの画面に「学習中 ◯%」を出す。
     学習中は自動送信・返信案を止める(中途半端なナレッジで送らないため)。"""
     import time as _t
