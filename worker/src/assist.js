@@ -167,7 +167,14 @@ export async function assistApi(req, env, url) {
       const v = String(link || "").trim();
       if (/^https:\/\/line\.me\//.test(v)) await env.KV.put("line_link", v.slice(0, 200)); else await env.KV.delete("line_link");
     }
-    return json({ link: (await env.KV.get("line_link")) || "" });
+    let link = (await env.KV.get("line_link")) || "";
+    if (!link && url.searchParams.get("find")) {
+      // まだ入っていなければ、本人が過去に送ったメッセージから LINE の友だち追加リンクを探す
+      const samples = (await getJSON(env, "style_samples", [])) || [];
+      const m = samples.join("\n").match(/https:\/\/line\.me\/[A-Za-z0-9_\/?=.~%-]+/);
+      if (m) { link = m[0]; await env.KV.put("line_link", link); }
+    }
+    return json({ link, found: !!link });
   }
   // マッチ直後に自動で送る挨拶文(空にすると自動の1通目は止まる)
   if (url.pathname === "/assist/opener") {
