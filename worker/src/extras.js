@@ -355,6 +355,12 @@ export async function statsPage(env, url) {
     <div style="width:96px;height:96px;flex:none;border-radius:50%;background:conic-gradient(${stops})"></div>
     <div style="font-size:12px;line-height:1.7">${kindU.filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).map(([k, u]) =>
       `<div><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[k]};margin-right:5px"></span>${COST_KINDS[k]} ${Math.round((u / totalK) * 100)}%</div>`).join("")}</div></div>` : "";
+  const pai = (await getJSON(env, "profile_ai", null)) || null;
+  const autoCard = `<div class="card"><h2>🤖 自動返信 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
+    <p style="font-size:13px;margin:0 0 8px">${pai && pai.ok
+      ? "AIオンの人に、返信・追いメッセージを自動で送ります。"
+      : "トーカレのプロフィールに「メッセージの返信はAIに手伝ってもらっています」のような一文(「AI」と「メッセージ」「返信」などを同じ文に)を書くと、AIオンの人に自動で返信するようになります。"}</p>
+    <form method="post" action="/assist/profile_check?t=${tok}"><button style="font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #d9c49b;background:#fff8ea">プロフィールを確認し直す</button></form></div>`;
   const costCard = `<div class="card"><h2>💴 Claude の費用の目安</h2><div class="big">
     <div><b>¥${yen(t.cost_u || 0)}</b><span>今日</span></div><div><b>¥${yen(monthU)}</b><span>今月(${dayN}日分)</span></div><div><b>¥${yen((monthU / dayN) * lastDay)}</b><span>今月の見込み</span></div></div>
     ${pie}
@@ -391,6 +397,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 0;border
 <header><a href="https://tokyo-calendar-date.jp/friend/index">‹</a>📊 成績</header>
 <main>
   <div class="card tip">💡 ${tip}</div>
+  ${autoCard}
   ${costCard}
   <div class="card"><h2>今日</h2><div class="big">
     <div><b>${likesOf(t)}</b><span>いいね</span></div><div><b>${t.match || 0}</b><span>新しいマッチ</span></div><div><b>${t.msg || 0}</b><span>メッセージ付き</span></div></div></div>

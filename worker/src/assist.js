@@ -95,6 +95,7 @@ export async function assistApi(req, env, url) {
   if (url.pathname === "/assist/profile_check") {
     const { profileDisclosed, profileAiLines } = await import("./fast.js");
     const ok = await profileDisclosed(env, true);
+    if (req.method === "POST") return Response.redirect(`${url.origin}/assist/stats?t=${encodeURIComponent(url.searchParams.get("t") || "")}`, 303);
     return json({ ok, lines: (await profileAiLines(env)) || [] });
   }
   // 返信案のモデル(成績ページのラジオボタンから)
