@@ -80,6 +80,7 @@ export async function assistApi(req, env, url) {
   if (url.pathname === "/assist/state") {
     return json({
       enabled: await getJSON(env, "enabled", {}),
+      profileAi: !!((await getJSON(env, "profile_ai", null)) || {}).ok,
       nudge: await getJSON(env, "nudge_ids", []),
       updated: await getJSON(env, "chats_updated", ""),
       fresh: await getJSON(env, "first_ready", []),

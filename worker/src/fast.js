@@ -1,6 +1,6 @@
 // GitHub Actions を使わずに Worker だけで済ませる速い処理。
 // うまくいかなかったとき(ログイン切れなど)は false を返し、呼び出し側が GitHub Actions に任せる。
-import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText } from "./toukare.js";
+import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk } from "./toukare.js";
 import { makeDrafts, cachedDrafts } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
 import { trackMatches, bump as bumpStats } from "./extras.js";
@@ -93,7 +93,9 @@ export { carousel };
 // ---------- AIオンの人への自動返信 ----------
 // 10分ごとに確認し、相手から新着があれば 15〜60分のランダムな間をあけて返す。
 // 深夜でも4時前なら返す。返す時刻が4〜9時にかかるときだけ、朝9時〜10時半ごろに回す。
-// 本人が「AIが返信します」と伝えたトーク(自分の発言に「AI」を含む)だけが対象。
+// 本人が AI に返信を手伝ってもらっていると伝えている相手だけが対象:
+//   自分のプロフィール(自己紹介など)に「AI」と書いてある → AIオンの全員
+//   書いていなくても、そのトークで自分が「AI」を含むメッセージを送っている → その人
 const AUTO_MIN = 15, AUTO_MAX = 60;   // 分
 const AUTO_DAY_CAP = 12;               // 1人あたり1日の自動返信の上限(相手もボットだった時の暴走よけ)
 const DISCLOSED = /AI|ＡＩ|エーアイ/i;
@@ -107,6 +109,19 @@ function dueAt(now) {
     t = j.getTime() - 9 * 3600e3 + rand(0, 90) * 60e3;
   }
   return Math.round(t);
+}
+// 自分のプロフィール編集ページに「AI」と書いてあるか(6時間ごとに見直す)
+async function profileDisclosed(env) {
+  const c = (await getJSON(env, "profile_ai", null)) || null;
+  if (c && Date.now() - c.at < 6 * 3600e3) return c.ok;
+  try {
+    const r = await tk(env, "/account/edit");
+    if (r.status !== 200) return c ? c.ok : false;
+    const h = (await r.text()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ");
+    const ok = DISCLOSED.test(h);
+    await putJSON(env, "profile_ai", { ok, at: Date.now() });
+    return ok;
+  } catch (e) { return c ? c.ok : false; }
 }
 const dayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -124,6 +139,7 @@ export async function precompute(env) {
   const knownBefore = (await getJSON(env, "known_last", {})) || {};
   const known = { ...knownBefore };
   let made = 0, sent = 0;
+  const profileOk = targets.length ? await profileDisclosed(env) : false;
   const work = [];
   for (const c of targets) {
     if (work.length >= MAX_PRE) break;
@@ -140,7 +156,7 @@ export async function precompute(env) {
         drafts = await makeDrafts(env, { pid: c.id, partner: c, messages: page.messages, profile, photo: page.photo });
         made++;
       }
-      if (!real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""))) {
+      if (!profileOk && !real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""))) {
         auto[c.id] = { key, wait: "disclosure" }; // まだ「AIが返します」と伝えていない
         return;
       }
