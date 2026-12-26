@@ -358,11 +358,30 @@ export async function statsPage(env, url) {
     <div style="font-size:12px;line-height:1.7">${kindU.filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).map(([k, u]) =>
       `<div><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[k]};margin-right:5px"></span>${COST_KINDS[k]} ${Math.round((u / totalK) * 100)}%</div>`).join("")}</div></div>` : "";
   const pai = (await getJSON(env, "profile_ai", null)) || null;
+  const opener = (await env.KV.get("opener_text")) || "";
+  const nudges = (await getJSON(env, "nudge_texts", null)) || [];
   const autoCard = `<div class="card"><h2>🤖 自動返信 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
     <p style="font-size:13px;margin:0 0 8px">${pai && pai.ok
       ? "AIオンの人に、返信・追いメッセージを自動で送ります。"
       : "トーカレのプロフィールに「メッセージの返信はAIに手伝ってもらっています」のような一文(「AI」と「メッセージ」「返信」などを同じ文に)を書くと、AIオンの人に自動で返信するようになります。"}</p>
-    <form method="post" action="/assist/profile_check?t=${tok}"><button style="font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #d9c49b;background:#fff8ea">プロフィールを確認し直す</button></form></div>`;
+    <form method="post" action="/assist/profile_check?t=${tok}"><button style="font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #d9c49b;background:#fff8ea">プロフィールを確認し直す</button></form>
+    <p style="font-size:13px;margin:14px 0 4px"><b>マッチ直後に送る1通目</b> <span class="s">空にすると送りません。このあとに相手のプロフィールに触れた一言を AI が添えます</span></p>
+    <textarea id="op" rows="2" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: マッチ嬉しいです。〇〇と言います。よろしくお願いします！">${esc(opener)}</textarea>
+    <p style="font-size:13px;margin:12px 0 4px"><b>追いメッセージ</b> <span class="s">1行に1通。3日返事がないたびに上から順に送ります(最大3回)。空なら AI が考えて1回だけ</span></p>
+    <textarea id="nu" rows="3" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: 🥺🥺">${esc(nudges.join("\n"))}</textarea>
+    <button id="sv" style="margin-top:8px;font-size:14px;padding:8px 14px;border:0;border-radius:8px;background:#B08D57;color:#fff">保存</button> <span id="svm" class="s"></span>
+    <script>{
+      const t = ${JSON.stringify(url.searchParams.get("t") || "")};
+      document.getElementById("sv").onclick = async () => {
+        const m = document.getElementById("svm"); m.textContent = "保存中…";
+        try {
+          const h = { "Content-Type": "application/json", "X-Assist-Token": t };
+          await fetch("/assist/opener", { method: "POST", headers: h, body: JSON.stringify({ text: document.getElementById("op").value }) });
+          await fetch("/assist/nudge_texts", { method: "POST", headers: h, body: JSON.stringify({ texts: document.getElementById("nu").value.split("\n") }) });
+          m.textContent = "保存しました";
+        } catch (e) { m.textContent = "保存できませんでした"; }
+      };
+    }</script></div>`;
   const costCard = `<div class="card"><h2>💴 Claude の費用の目安</h2><div class="big">
     <div><b>¥${yen(t.cost_u || 0)}</b><span>今日</span></div><div><b>¥${yen(monthU)}</b><span>今月(${dayN}日分)</span></div><div><b>¥${yen((monthU / dayN) * lastDay)}</b><span>今月の見込み</span></div></div>
     ${pie}
