@@ -21,6 +21,20 @@
   const TOKEN = "__TOKEN__";
   const GOLD = "#B08D57";
 
+  // ---------- アシスタントが動いている目印(画面のふちを金色で囲む) ----------
+  // 公式アプリと見分けがつくように。タップの邪魔はしない
+  try {
+    const frame = document.createElement("div");
+    frame.id = "ta-frame";
+    frame.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;"
+      + "box-shadow:inset 0 0 0 3px #C9A45C,inset 0 0 14px 2px rgba(201,164,92,.55);"
+      + "border-radius:0;animation:taGlow 3s ease-in-out infinite";
+    const st = document.createElement("style");
+    st.textContent = "@keyframes taGlow{0%,100%{opacity:1}50%{opacity:.55}}@media (prefers-reduced-motion:reduce){#ta-frame{animation:none!important}}";
+    document.head.appendChild(st);
+    (document.body || document.documentElement).appendChild(frame);
+  } catch (e) {}
+
   // ---------- ホーム画面に置いたときのアイコンと名前 ----------
   // 「ホーム画面に追加」で、トーカレAIのアイコンと名前になるようにする
   try {
