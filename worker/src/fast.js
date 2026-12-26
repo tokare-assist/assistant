@@ -150,7 +150,7 @@ function lastMineAt(messages) {
   }
   return at;
 }
-const NUDGE_AFTER_H = 48, NUDGE_UNTIL_D = 10;
+const NUDGE_AFTER_H = 72, NUDGE_UNTIL_D = 10; // 3日以上あいたら。自分の最後の送信から10日を過ぎた人には送らない
 const dayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
 // 定期実行(10分ごと): AIオンの相手に新着があれば、案を作り、時間が来たら自動で返す。
@@ -193,20 +193,23 @@ export async function precompute(env) {
         const at = lastMineAt(page.messages);
         const hours = at ? (Date.now() - at) / 3600e3 : 0;
         const ok = profileOk || real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""));
-        if (!ok || !real.some((m) => m.from === "them") || hours < NUDGE_AFTER_H || hours > NUDGE_UNTIL_D * 24
-            || prev.nudged) { // 追いメッセージは、相手から返事が来るまでに1回だけ
-          auto[c.id] = { day: prev.day, n: prev.n, ...(prev.nudged ? { nudged: prev.nudged } : {}) };
+        // 決まった文面(設定があれば)を順番に、相手から返事が来るまで最大その数だけ。なければ AI の案を1回だけ
+        const texts = (await getJSON(env, "nudge_texts", null)) || null;
+        const nc = prev.nc || (prev.nudged ? 1 : 0);
+        const maxN = texts && texts.length ? texts.length : 1;
+        if (!ok || !real.some((m) => m.from === "them") || hours < NUDGE_AFTER_H || hours > NUDGE_UNTIL_D * 24 || nc >= maxN) {
+          auto[c.id] = { day: prev.day, n: prev.n, ...(nc ? { nc } : {}) };
           return;
         }
-        if (prev.nudgeFor !== lastId) { auto[c.id] = { day: prev.day, n: prev.n, nudgeFor: lastId, from: Date.now(), at: dueAt(Date.now()) }; return; }
+        if (prev.nudgeFor !== lastId) { auto[c.id] = { day: prev.day, n: prev.n, nc, nudgeFor: lastId, from: Date.now(), at: dueAt(Date.now()) }; return; }
         if (Date.now() < prev.at) return;
         const past = (await getJSON(env, `nudge_sent:${c.id}`, [])) || [];
-        const parts = await makeNudge(env, c, page.messages, past);
+        const parts = texts && texts.length ? [texts[nc]] : await makeNudge(env, c, page.messages, past);
         if (!parts || !parts.length) return;
         if (await fastSend(env, c.id, parts)) {
           await putJSON(env, `nudge_sent:${c.id}`, [...past, ...parts].slice(-10));
           known[c.id] = parts[parts.length - 1];
-          auto[c.id] = { day: prev.day, n: prev.n, nudged: true };
+          auto[c.id] = { day: prev.day, n: prev.n, nc: nc + 1 };
           sent++;
         }
         return;

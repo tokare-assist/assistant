@@ -97,6 +97,15 @@ export async function assistApi(req, env, url) {
     const ok = await profileDisclosed(env, true);
     return json({ ok, lines: (await profileAiLines(env)) || [] });
   }
+  // 追いメッセージの決まった文面(1回目, 2回目, …)。空にすると AI の案を1回だけ送る
+  if (url.pathname === "/assist/nudge_texts") {
+    if (req.method === "POST") {
+      const { texts } = await req.json();
+      const t = (Array.isArray(texts) ? texts : []).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 5);
+      if (t.length) await env.KV.put("nudge_texts", JSON.stringify(t)); else await env.KV.delete("nudge_texts");
+    }
+    return json({ texts: (await getJSON(env, "nudge_texts", null)) || [] });
+  }
   // マッチ直後に自動で送る挨拶文(空にすると自動の1通目は止まる)
   if (url.pathname === "/assist/opener") {
     if (req.method === "POST") {
