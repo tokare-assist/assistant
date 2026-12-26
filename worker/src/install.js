@@ -29,15 +29,16 @@ summary{font-weight:bold;color:#6d5631}
 </style></head><body>
 <header>トーカレアシスタントの導入</header>
 <main>
+  <div id="notsafari" style="display:none;background:#fff3cd;color:#7a5a00;border:1px solid #e6c65c;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px"><b>⚠️ いま Chrome などで開いています。</b>このページを <b>Safari</b> で開き直してください(Safari 以外ではインストールできません)。</div>
   <div class="qr" id="qrbox"><b>スマホのカメラで読み取ってください</b><br><div id="q"></div><div class="s">パソコンで使う場合は、下の「パソコン」の手順へ</div></div>
   <div class="tabs"><button data-k="ios">iPhone・iPad</button><button data-k="android">Android</button><button data-k="pc">パソコン</button></div>
 
   <ol data-k="ios">
     <li>App Store で <b>Userscripts</b>(無料)を入れて、<b>1回だけ開いて</b>閉じる<a class="btn sub" href="https://apps.apple.com/app/userscripts/id1463298887">App Store を開く</a></li>
-    <li><b>設定</b>アプリ → <b>アプリ</b> → <b>Safari</b> → <b>機能拡張</b> → <b>Userscripts</b> をオン →「その他のWebサイト」を<b>許可</b></li>
+    <li><b>設定</b>アプリ → <b>アプリ</b> → <b>Safari</b> → <b>機能拡張</b> → <b>Userscripts</b> をオン →「その他のWebサイト」を<b>許可</b><span class="s">はじめは「確認」になっています。必ず「許可」に変えてください</span></li>
     <li>このページを <b>Safari</b> で開いたまま、下のボタンを押す<a class="btn" data-install>インストール用ページを開く</a>
-      <span class="s">開いたら、アドレスバーの <b>ぁあ</b>(またはパズルのマーク)→ <b>Userscripts</b> → <b>Install</b></span></li>
-    <li>Safari で <b>トーカレ</b> を開いてログインすれば完了。メッセージ一覧の上に 🔔📅🧠📊 が出ます<a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a></li>
+      <span class="s">開いたら、アドレスバーの <b>ぁあ</b>(またはパズルのマーク)→ <b>Userscripts</b> → <b>Install</b>。このあと一覧に出なくても大丈夫です(トーカレのページでだけ出ます)</span></li>
+    <li>Safari で <b>トーカレ</b> を開いてログイン。画面の上に<b>金色の線</b>、メッセージ一覧の上に <b>⚙️ アシスタント</b> が出れば完了<a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a></li>
   </ol>
 
   <ol data-k="android">
@@ -74,6 +75,7 @@ const show = (k) => {
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.k)));
 document.querySelectorAll("[data-install]").forEach((a) => (a.href = D.script));
 show(dev);
+if (dev === "ios" && /CriOS|FxiOS|EdgiOS|GSA\//.test(ua)) document.getElementById("notsafari").style.display = "block";
 if (dev === "pc") {
   document.getElementById("qrbox").style.display = "block";
   try { new QRCode(document.getElementById("q"), { text: D.self, width: 180, height: 180 }); } catch (e) {}
