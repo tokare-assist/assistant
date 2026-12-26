@@ -343,8 +343,21 @@ export async function statsPage(env, url) {
   const lastDay = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
   const mode = (await env.KV.get("model_mode")) || "balance";
   const tok = esc(url.searchParams.get("t") || "");
+  const COLORS = { draft: "#B08D57", auto: "#6d8fb3", nudge: "#c47a8a", opener: "#7fa77a", fit: "#9a86c2", persona: "#d0b26a" };
+  const kindU = Object.keys(COST_KINDS).map((k) => [k, sum(days.filter((s) => s.day.startsWith(ym)), (s) => s[`cost_${k}`] || 0)]);
+  const totalK = kindU.reduce((a, [, u]) => a + u, 0);
+  let acc = 0;
+  const stops = kindU.filter(([, u]) => u > 0).map(([k, u]) => {
+    const a0 = (acc / totalK) * 360; acc += u; const a1 = (acc / totalK) * 360;
+    return `${COLORS[k]} ${a0.toFixed(1)}deg ${a1.toFixed(1)}deg`;
+  }).join(",");
+  const pie = totalK ? `<div style="display:flex;align-items:center;gap:14px;margin-top:10px">
+    <div style="width:96px;height:96px;flex:none;border-radius:50%;background:conic-gradient(${stops})"></div>
+    <div style="font-size:12px;line-height:1.7">${kindU.filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).map(([k, u]) =>
+      `<div><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[k]};margin-right:5px"></span>${COST_KINDS[k]} ${Math.round((u / totalK) * 100)}%</div>`).join("")}</div></div>` : "";
   const costCard = `<div class="card"><h2>💴 Claude の費用の目安</h2><div class="big">
     <div><b>¥${yen(t.cost_u || 0)}</b><span>今日</span></div><div><b>¥${yen(monthU)}</b><span>今月(${dayN}日分)</span></div><div><b>¥${yen((monthU / dayN) * lastDay)}</b><span>今月の見込み</span></div></div>
+    ${pie}
     <table style="margin-top:10px"><tr><td class="s">項目(今月)</td><td class="s">回数</td><td class="s">1回あたり</td><td class="s">合計</td></tr>${Object.entries(COST_KINDS).map(([k, label]) => {
       const u = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s[`cost_${k}`] || 0);
       const n = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s[`n_${k}`] || 0);
