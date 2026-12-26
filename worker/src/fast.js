@@ -218,7 +218,7 @@ export async function precompute(env) {
       let drafts = await cachedDrafts(env, c.id, page.messages);
       if (!drafts) {
         const profile = await fetchProfile(env, c.id);
-        drafts = await makeDrafts(env, { pid: c.id, partner: c, messages: page.messages, profile, photo: page.photo });
+        drafts = await makeDrafts(env, { pid: c.id, partner: c, messages: page.messages, profile, photo: page.photo, auto: true });
         made++;
       }
       if (!profileOk && !real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""))) {

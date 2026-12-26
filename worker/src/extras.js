@@ -21,6 +21,36 @@ const stamp = () => {
   return `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
 };
 
+const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// ---------- Claude の費用の目安 ----------
+// 100万トークンあたりのドル(入力, 出力, キャッシュ書き込み, キャッシュ読み込み)
+const PRICE = {
+  sonnet: [2, 10, 2.5, 0.1],
+  haiku: [0.1, 0.5, 0.125, 0.01],
+};
+export async function recordCost(env, model, usage) {
+  if (!usage) return;
+  const p = PRICE[/haiku/.test(model) ? "haiku" : "sonnet"];
+  const usd = ((usage.input_tokens || 0) * p[0] + (usage.output_tokens || 0) * p[1]
+    + (usage.cache_creation_input_tokens || 0) * p[2] + (usage.cache_read_input_tokens || 0) * p[3]) / 1e6;
+  const micro = Math.round(usd * 1e6);
+  if (micro > 0) await bump(env, { cost_u: micro }).catch(() => {});
+}
+
+// 返信案に使うモデル。mode: balance(自分で押す案は Sonnet・自動は Haiku) / quality(全部 Sonnet) / save(全部 Haiku)
+export const MODES = {
+  balance: { label: "おすすめ(バランス)", note: "自分で押す返信案は高品質、自動で送る分は節約モデル" },
+  quality: { label: "品質重視", note: "全部いちばん賢いモデル。費用は約10倍" },
+  save: { label: "節約", note: "全部節約モデル。費用は最小" },
+};
+export async function pickModel(env, auto) {
+  const mode = (await env.KV.get("model_mode")) || "balance";
+  if (mode === "quality") return "claude-sonnet-5-5";
+  if (mode === "save") return "claude-haiku-5-5";
+  return auto ? "claude-haiku-5-5" : "claude-sonnet-5-5";
+}
+
 // ---------- 成績: 日ごとの数を数える ----------
 export async function bump(env, fields, day = today()) {
   const key = `stats:${day}`;
@@ -78,6 +108,7 @@ export async function fitScore(env, { text, prefs }) {
   });
   if (!r.ok) throw new Error(`Claude API ${r.status}`);
   const data = await r.json();
+  await recordCost(env, "haiku", data.usage);
   const use = data.content.find((b) => b.type === "tool_use");
   const score = Math.max(0, Math.min(100, Math.round(Number(use?.input?.score ?? 50))));
   return { score, reason: String(use?.input?.reason || "").slice(0, 24) };
@@ -301,6 +332,18 @@ export async function statsPage(env, url) {
         <div><b>${funnel.replied}</b><span>返信あり</span><small>${pct(funnel.replied, funnel.sent)}</small></div><em>›</em>
         <div><b>${funnel.date_talk}</b><span>日程の話</span><small>${pct(funnel.date_talk, funnel.replied)}</small></div>
       </div></div>` : `<div class="card"><h2>💬 トークの進み具合</h2><p class="s">次の定期チェック(3時間ごと)で集計されます</p></div>`;
+  const yen = (u) => Math.round((u / 1e6) * 155).toLocaleString();
+  const ym = t.day.slice(0, 7);
+  const monthU = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s.cost_u || 0);
+  const dayN = Number(t.day.slice(8)) || 1;
+  const lastDay = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  const mode = (await env.KV.get("model_mode")) || "balance";
+  const tok = esc(url.searchParams.get("t") || "");
+  const costCard = `<div class="card"><h2>💴 Claude の費用の目安</h2><div class="big">
+    <div><b>¥${yen(t.cost_u || 0)}</b><span>今日</span></div><div><b>¥${yen(monthU)}</b><span>今月(${dayN}日分)</span></div><div><b>¥${yen((monthU / dayN) * lastDay)}</b><span>今月の見込み</span></div></div>
+    <p class="s" style="margin:8px 0 6px">1ドル155円で計算した目安です。実際の請求は Claude のコンソールの Billing で確認できます。</p>
+    <form method="post" action="/assist/model?t=${tok}">${Object.entries(MODES).map(([k, m]) =>
+      `<label style="display:block;padding:6px 0;font-size:13px"><input type="radio" name="mode" value="${k}" ${k === mode ? "checked" : ""} onchange="this.form.submit()"> <b>${m.label}</b> <span class="s">${m.note}</span></label>`).join("")}</form></div>`;
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>成績</title><style>
 :root{--g:#B08D57;--bg:#fffaf1;--line:#efe5d3}
@@ -326,6 +369,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 0;border
 <header><a href="https://tokyo-calendar-date.jp/friend/index">‹</a>📊 成績</header>
 <main>
   <div class="card tip">💡 ${tip}</div>
+  ${costCard}
   <div class="card"><h2>今日</h2><div class="big">
     <div><b>${likesOf(t)}</b><span>いいね</span></div><div><b>${t.match || 0}</b><span>新しいマッチ</span></div><div><b>${t.msg || 0}</b><span>メッセージ付き</span></div></div></div>
   <div class="card"><h2>この7日間</h2><div class="big">

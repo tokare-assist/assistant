@@ -3,7 +3,7 @@
 import SCRIPT from "./toukare-assist.user.js";
 import LOADER from "./loader.user.js";
 import { getKnowledge, renderKnowledge, saveKnowledge, knowledgePage } from "./knowledge.js";
-import { fitScore, recordEvent, getCloud, setCloud, statsPage } from "./extras.js";
+import { fitScore, recordEvent, getCloud, setCloud, statsPage, recordCost, pickModel, MODES } from "./extras.js";
 import { installPage } from "./install.js";
 import ICON from "./icon.js";
 import { licenseState, expiredScript, soonBanner, renewLicense } from "./lic.js";
@@ -96,6 +96,16 @@ export async function assistApi(req, env, url) {
     const { profileDisclosed, profileAiLines } = await import("./fast.js");
     const ok = await profileDisclosed(env, true);
     return json({ ok, lines: (await profileAiLines(env)) || [] });
+  }
+  // 返信案のモデル(成績ページのラジオボタンから)
+  if (url.pathname === "/assist/model") {
+    if (req.method === "POST") {
+      const f = await req.formData().catch(() => null);
+      const mode = f ? String(f.get("mode") || "") : "";
+      if (MODES[mode]) await env.KV.put("model_mode", mode);
+      return Response.redirect(`${url.origin}/assist/stats?t=${encodeURIComponent(url.searchParams.get("t") || "")}`, 303);
+    }
+    return json({ mode: (await env.KV.get("model_mode")) || "balance" });
   }
   // 追いメッセージの決まった文面(1回目, 2回目, …)。空にすると AI の案を1回だけ送る
   if (url.pathname === "/assist/nudge_texts") {
@@ -409,11 +419,12 @@ export async function makeOpenerLine(env, partner, profile) {
   const samples = (await getJSON(env, "style_samples", [])) || [];
   const text = `# 相手のプロフィール\n${String(profile || "").slice(0, 2500) || "(なし)"}\n\n`
     + `# 自分の普段のメッセージ(文体見本)\n${samples.slice(-20).map((x) => "- " + x).join("\n") || "(まだなし)"}`;
+  const mdl = await pickModel(env, true);
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     signal: AbortSignal.timeout(20000),
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 300,
+    body: JSON.stringify({ model: mdl, max_tokens: 300,
       system: "マッチングアプリ「東カレデート」で、男性本人がマッチ直後に送る挨拶(「マッチ嬉しいです。名前と言います。よろしくお願いします！」)のすぐあとに続ける一言を作ります。"
         + "相手のプロフィールの具体的な内容(趣味・好きなもの・休日など)に1つだけ触れて、気軽に答えられる短い質問で終わる1文にします。"
         + "本人の普段の口調と絵文字の使い方を真似ます。名乗りや挨拶は繰り返さない。本人の事実を勝手に作らない。"
@@ -422,6 +433,7 @@ export async function makeOpenerLine(env, partner, profile) {
   });
   if (!r.ok) return "";
   const data = await r.json();
+  await recordCost(env, mdl, data.usage);
   const use = data.content.find((b) => b.type === "tool_use");
   const d = use ? parseDrafts(use.input) : [];
   return (d[0] && d[0][0]) || "";
@@ -436,21 +448,23 @@ export async function makeNudge(env, partner, messages, past = []) {
     + `# 自分の普段のメッセージ(文体見本)\n${samples.slice(-30).map((x) => "- " + x).join("\n") || "(まだなし)"}\n\n`
     + `# 以前この相手に送った追いメッセージ(これと似せない)\n${past.map((x) => "- " + x).join("\n") || "(なし)"}\n\n`
     + `# このトークの履歴(古い順)\n${hist}`;
+  const mdl = await pickModel(env, true);
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     signal: AbortSignal.timeout(25000),
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 600, system: NUDGE_SYSTEM,
+    body: JSON.stringify({ model: mdl, max_tokens: 600, system: NUDGE_SYSTEM,
       tools: [DRAFT_TOOL], tool_choice: { type: "auto" }, messages: [{ role: "user", content: text }] }),
   });
   if (!r.ok) throw new Error(`Claude API ${r.status}`);
   const data = await r.json();
+  await recordCost(env, mdl, data.usage);
   const use = data.content.find((b) => b.type === "tool_use");
   const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
   return drafts[0] || null;
 }
 
-export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh, model }) {
+export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh, model, auto }) {
   if (!fresh) {
     const hit = await cachedDrafts(env, pid, messages);
     if (hit) return hit;
@@ -465,6 +479,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
       (await getJSON(env, "choice_examples", "")) || ""),
       cache_control: { type: "ephemeral" } },
   ];
+  const useModel = model || (await pickModel(env, !!auto));
   const call = async (withPhoto) => {
     const content = [];
     if (withPhoto && photo) content.push({ type: "image", source: { type: "url", url: photo } });
@@ -473,7 +488,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",
       headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: model || ctx.model || "claude-sonnet-5-5", max_tokens: 1500, system,
+      body: JSON.stringify({ model: useModel, max_tokens: 1500, system,
         tools: [DRAFT_TOOL], tool_choice: { type: "auto" },
         messages: [{ role: "user", content }] }),
     });
@@ -492,6 +507,7 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
     throw new Error(`Claude からエラーが返りました(${r.status} ${why.slice(0, 120)})`);
   }
   const data = await r.json();
+  await recordCost(env, useModel, data.usage);
   const use = data.content.find((b) => b.type === "tool_use");
   const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
   if (!drafts.length) throw new Error("案をうまく作れませんでした。もう一度押してください");
