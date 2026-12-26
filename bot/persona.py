@@ -34,6 +34,7 @@ PERSONA_SYSTEM = """あなたは、マッチングアプリでの本人のメッ
 - 本人が書いたことだけを書く。推測で埋めない。はっきりしないものは書かない。
 - 相手(女性)の個人情報は書かない。本人についてのことだけ。
 - 1項目は短い1文(40字以内目安)。返信案づくりにそのまま使える具体さで。
+- 「誘い方・デートの定番」には、本人が実際に提案している集合時間の傾向(数字の「本人が提案した集合時間」も参考に)を必ず書く。
 - 文体の癖は具体的に(例: 「1通は20〜40字が多い」「！を多用」「話題が2つあると2通に分ける」)。
 - 定番の答えは「Q → A」の形。
 - 出力は JSON のみ。キーと意味:
@@ -81,6 +82,26 @@ def _rally(chats_pairs):
     return f" / 誘うまでのやり取り 中央値{counts[len(counts) // 2]}往復({len(counts)}人で計測)"
 
 
+TIME_RE = re.compile(r"(\d{1,2})\s*(?:時|:\d{2})")
+
+
+def _times(pairs):
+    """本人が提案した集合時間の傾向(例: 17時 5回 / 16時 3回)。日程の話に出てくる時刻だけ数える"""
+    from collections import Counter
+    cnt = Counter()
+    for _, run in pairs:
+        for t in run:
+            if not INVITE.search(t) and not re.search(r"集合|待ち合わせ|から|どう|いかが", t):
+                continue
+            for h in TIME_RE.findall(t):
+                h = int(h)
+                if 10 <= h <= 23:
+                    cnt[h] += 1
+    if not cnt:
+        return ""
+    return " / 本人が提案した集合時間: " + "、".join(f"{h}時 {n}回" for h, n in cnt.most_common(4))
+
+
 def _stats(pairs, rally=""):
     msgs = [t for _, run in pairs for t in run]
     if not msgs:
@@ -117,7 +138,7 @@ def build(t, chats, limit_chats=40):
         if total > 24000:
             break
         lines.append(line)
-    rally = _rally(per_chat)
+    rally = _rally(per_chat) + _times(pairs)
     text = (f"# 本人のプロフィール\n{my or '(なし)'}\n\n# 数字で見た文体\n{_stats(pairs, rally)}\n\n{_choices_text()}"
             "# 本人の送ったメッセージ(直前の相手の発言つき。「｜」は連投の区切り)\n" + ("\n\n".join(lines) or "(まだ少ない)"))
     keys = [k for k, _, _ in SECTIONS]
