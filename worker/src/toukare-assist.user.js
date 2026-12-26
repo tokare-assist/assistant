@@ -570,9 +570,11 @@
       #ta-pop.liked .heart{opacity:1;transform:scale(1)}
     `;
     document.head.appendChild(st);
-    const cfg = Object.assign({ count: 200, noPay: false, ng: "", ai: false, aiPrefs: "", aiMin: 60 }, LS("like_cfg") || {});
+    const cfg = Object.assign({ count: 50, noPay: false, ng: "", ai: false, aiPrefs: "", aiMin: 60 }, LS("like_cfg") || {});
     // 「男性が全て支払う人は飛ばす」は、はじめはオフ(前の版でオンのまま保存された設定も1回だけオフに戻す)
     if (!cfg.payV) { cfg.noPay = false; cfg.payV = 2; }
+    // いいねの人数は、はじめは50人(前の版で200人のまま保存された設定も1回だけ50人に)
+    if (cfg.countV !== 2) { if (cfg.count === 200) cfg.count = 50; cfg.countV = 2; }
     const DONE_KEY = modeKey === "thanks" ? "thanked" : "liked2";
     const done = new Set(LS(DONE_KEY) || []);
 
@@ -672,7 +674,7 @@
     }
     $("ta-lks2").onclick = stopNow;
     function readCfg() {
-      cfg.count = Math.max(1, Math.min(2000, parseInt($("ta-lkn").value, 10) || 200));
+      cfg.count = Math.max(1, Math.min(2000, parseInt($("ta-lkn").value, 10) || 50));
       cfg.noPay = $("ta-lkp").checked;
       cfg.ng = $("ta-lkw").value;
       cfg.msg = $("ta-lkmsg").value.trim();
