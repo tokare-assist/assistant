@@ -1,4 +1,4 @@
-"""LINE でボタンが押されたときに呼ばれる: 選ばれた文章をトーカレで送る。"""
+"""LINE でボタンが押されたときに呼ばれる: 選ばれた文章を東カレで送る。"""
 import sys
 import time
 import traceback

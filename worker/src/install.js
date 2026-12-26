@@ -4,7 +4,7 @@ export function installPage(url, token) {
   const self = `${url.origin}/assist/install?t=${encodeURIComponent(token)}`;
   const data = JSON.stringify({ script, self }).replace(/</g, "\\u003c");
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>トーカレアシスタントの導入</title>
+<title>東カレアシスタントの導入</title>
 <style>
 :root{--g:#B08D57;--bg:#fffaf1;--line:#efe5d3}
 *{box-sizing:border-box}
@@ -27,7 +27,7 @@ b{color:#6d5631}
 details{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:14px;font-size:14px}
 summary{font-weight:bold;color:#6d5631}
 </style></head><body>
-<header>トーカレアシスタントの導入</header>
+<header>東カレアシスタントの導入</header>
 <main>
   <div id="notsafari" style="display:none;background:#fff3cd;color:#7a5a00;border:1px solid #e6c65c;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px"><b>⚠️ いま Chrome などで開いています。</b>このページを <b>Safari</b> で開き直してください(Safari 以外ではインストールできません)。</div>
   <div class="qr" id="qrbox"><b>スマホのカメラで読み取ってください</b><br><div id="q"></div><div class="s">パソコンで使う場合は、下の「パソコン」の手順へ</div></div>
@@ -37,27 +37,27 @@ summary{font-weight:bold;color:#6d5631}
     <li>App Store で <b>Userscripts</b>(無料)を入れて、<b>1回だけ開いて</b>閉じる<a class="btn sub" href="https://apps.apple.com/app/userscripts/id1463298887">App Store を開く</a></li>
     <li><b>設定</b>アプリ → <b>アプリ</b> → <b>Safari</b> → <b>機能拡張</b> → <b>Userscripts</b> をオン →「その他のWebサイト」を<b>許可</b><span class="s">はじめは「確認」になっています。必ず「許可」に変えてください</span></li>
     <li>このページを <b>Safari</b> で開いたまま、下のボタンを押す<a class="btn" data-install>インストール用ページを開く</a>
-      <span class="s">開いたら、アドレスバーの <b>ぁあ</b>(またはパズルのマーク)→ <b>Userscripts</b> → <b>Install</b>。このあと一覧に出なくても大丈夫です(トーカレのページでだけ出ます)</span></li>
-    <li>Safari で <b>トーカレ</b> を開いてログイン。画面の上に<b>金色の線</b>、メッセージ一覧の上に <b>⚙️ アシスタント</b> が出れば完了<span class="s">iPad でアプリのダウンロード案内しか出ないときは、アドレスバーの <b>パズルのマーク</b> → <b>モバイル用Webサイトを表示</b></span><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a></li>
+      <span class="s">開いたら、アドレスバーの <b>ぁあ</b>(またはパズルのマーク)→ <b>Userscripts</b> → <b>Install</b>。このあと一覧に出なくても大丈夫です(東カレのページでだけ出ます)</span></li>
+    <li>Safari で <b>東カレ</b> を開いてログイン。画面の上に<b>金色の線</b>、メッセージ一覧の上に <b>⚙️ アシスタント</b> が出れば完了<span class="s">iPad でアプリのダウンロード案内しか出ないときは、アドレスバーの <b>パズルのマーク</b> → <b>モバイル用Webサイトを表示</b></span><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">東カレを開く</a></li>
   </ol>
 
   <ol data-k="android">
     <li>Play ストアで <b>Firefox</b> を入れて開く(Chrome は拡張機能が使えません)<a class="btn sub" href="https://play.google.com/store/apps/details?id=org.mozilla.firefox">Play ストアを開く</a></li>
     <li>Firefox のメニュー → <b>拡張機能</b> → <b>Tampermonkey</b> を追加</li>
     <li>このページを <b>Firefox</b> で開き、下のボタン → Tampermonkey の画面で <b>インストール</b><a class="btn" data-install>インストール</a></li>
-    <li>Firefox で <b>トーカレ</b> を開いてログイン。「外部への接続を許可しますか」と出たら <b>常に許可</b><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a></li>
+    <li>Firefox で <b>東カレ</b> を開いてログイン。「外部への接続を許可しますか」と出たら <b>常に許可</b><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">東カレを開く</a></li>
   </ol>
 
   <ol data-k="pc">
     <li>Chrome / Edge / Firefox に <b>Tampermonkey</b> を追加<a class="btn sub" href="https://www.tampermonkey.net/">Tampermonkey のページ</a>
       <span class="s">Chrome は拡張機能の管理で「デベロッパーモード」もオンにします</span></li>
     <li>下のボタン → Tampermonkey の画面で <b>インストール</b><a class="btn" data-install>インストール</a></li>
-    <li><b>トーカレ</b>を開いてログイン。「外部への接続を許可しますか」と出たら <b>常に許可</b><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a>
+    <li><b>東カレ</b>を開いてログイン。「外部への接続を許可しますか」と出たら <b>常に許可</b><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">東カレを開く</a>
       <span class="s">画面の幅はスマホ向けです。ウインドウを細くすると見やすくなります</span></li>
   </ol>
 
   <details><summary>うまくいかないとき</summary>
-    <p>・<b>何も出ない</b> → トーカレのページを一度再読み込み。iPhone は 2 の「許可」をもう一度確認<br>
+    <p>・<b>何も出ない</b> → 東カレのページを一度再読み込み。iPhone は 2 の「許可」をもう一度確認<br>
     ・<b>「リンクが古いです」</b> → GitHub の「セットアップ」をもう一度実行して、新しいリンクを使う<br>
     ・<b>返信案が「準備中です」</b> → セットアップ直後は数分待つ(3時間ごとに自動で最新になります)<br>
     ・アップデートは自動です。入れ直す必要はありません</p>

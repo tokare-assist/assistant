@@ -133,7 +133,7 @@ export async function setCloud(env, body) {
   return c;
 }
 
-// 10分ごとの定期実行から呼ばれる: 決めた時刻から、Worker が直接トーカレにいいねする。
+// 10分ごとの定期実行から呼ばれる: 決めた時刻から、Worker が直接東カレにいいねする。
 // 1回に最大8人(1時間に約50人のペース)。スマホも GitHub も使わない。
 const PER_TICK = 8;
 const XHR = { "X-Requested-With": "XMLHttpRequest", Accept: "text/javascript, application/javascript, */*; q=0.01" };
@@ -364,7 +364,7 @@ export async function statsPage(env, url) {
   const autoCard = `<div class="card"><h2>🤖 自動返信の設定 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
     <p style="font-size:13px;margin:0 0 8px">${pai && pai.ok
       ? "AIオンの人に、返信・追いメッセージを自動で送ります。"
-      : "トーカレのプロフィールに「メッセージの返信はAIに手伝ってもらっています」のような一文(「AI」と「メッセージ」「返信」などを同じ文に)を書くと、AIオンの人に自動で返信するようになります。"}</p>
+      : "東カレのプロフィールに「メッセージの返信はAIに手伝ってもらっています」のような一文(「AI」と「メッセージ」「返信」などを同じ文に)を書くと、AIオンの人に自動で返信するようになります。"}</p>
     <form method="post" action="/assist/profile_check?t=${tok}"><button style="font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid #d9c49b;background:#fff8ea">プロフィールを確認し直す</button></form>
     <p style="font-size:13px;margin:14px 0 4px"><b>マッチ直後に送る1通目</b> <span class="s">空にすると送りません。このあとに相手のプロフィールに触れた一言を AI が添えます</span></p>
     <textarea id="op" rows="2" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #e0d2b4;border-radius:8px" placeholder="例: マッチ嬉しいです。〇〇と言います。よろしくお願いします！">${esc(opener)}</textarea>

@@ -1,5 +1,5 @@
 name: セットアップ
-# 最初に1回「Run workflow」を押すだけ。Cloudflare の準備 → 公開 → トーカレに初ログイン → 導入リンクを表示 まで全部自動。
+# 最初に1回「Run workflow」を押すだけ。Cloudflare の準備 → 公開 → 東カレに初ログイン → 導入リンクを表示 まで全部自動。
 # (worker/ を変えたときも自動で更新されます)
 on:
   workflow_call: # 「アップデート」から呼ばれる
@@ -148,7 +148,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: トーカレに初ログイン(はじめの読み込み)
+      - name: 東カレに初ログイン(はじめの読み込み)
         if: github.event_name == 'workflow_dispatch' && env.GMAIL_APP_PASSWORD != ''
         run: |
           pip install -q -r requirements.txt
@@ -157,7 +157,7 @@ jobs:
         env:
           NOTIFY: "0"
           FULL_LEARN: "1" # 導入直後の1回だけ、全員のトークを読んで学習する
-      - name: はじめの学習を予約(Gmail なしの人。スマホのトーカレ画面でコードを入れると始まる)
+      - name: はじめの学習を予約(Gmail なしの人。スマホの東カレ画面でコードを入れると始まる)
         if: github.event_name == 'workflow_dispatch' && env.GMAIL_APP_PASSWORD == ''
         env:
           RUN_TOKEN: ${{ github.token }}

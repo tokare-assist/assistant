@@ -1,4 +1,4 @@
-// テスト用の偽物: KV(メモリ)と、トーカレ・Claude の偽サーバー(fetch を差し替える)
+// テスト用の偽物: KV(メモリ)と、東カレ・Claude の偽サーバー(fetch を差し替える)
 export function makeEnv(init = {}) {
   const store = new Map(Object.entries(init).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]));
   return {
@@ -14,7 +14,7 @@ export function makeEnv(init = {}) {
 export const kv = (env, k) => { const v = env.store.get(k); return v == null ? null : JSON.parse(v); };
 
 const p2 = (n) => String(n).padStart(2, "0");
-// 偽のトーカレ。chats: { id: { name, messages: [{ from: "me"|"them", text, at(ms) }] } }
+// 偽の東カレ。chats: { id: { name, messages: [{ from: "me"|"them", text, at(ms) }] } }
 export function fakeServer({ chats, now, drafts = [["了解です！"]] }) {
   const log = { opened: [], posted: [], claude: 0 };
   const jst = (ms) => new Date(ms + 9 * 3600e3);

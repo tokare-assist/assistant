@@ -1,4 +1,4 @@
-// Worker から直接トーカレを読み書きする(GitHub Actions を起動しないので数秒で終わる)。
+// Worker から直接東カレを読み書きする(GitHub Actions を起動しないので数秒で終わる)。
 // ログイン状態は GitHub 側の Playwright が保存した Cookie(KV の session_storage)を使い回す。
 // ログインが切れていたら null / false を返し、呼び出し側が GitHub Actions に任せる。
 
@@ -61,7 +61,7 @@ export async function tk(env, path, opts = {}) {
 export const loggedOut = (res) => !res || (res.status >= 300 && res.status < 400) || res.status === 401;
 
 // ---------- 既読をつけないための判定 ----------
-// トーク画面を開くと、トーカレ側で相手のメッセージが既読になる。
+// トーク画面を開くと、東カレ側で相手のメッセージが既読になる。
 // 裏で開いてよいのは「AIオン(自動返信)の人」「まだメッセージがない新しいマッチ」
 // 「一覧の最後のメッセージが、もう本人が見た(または送った)ものと同じ人」だけ。
 const normText = (s) => String(s || "").replace(/\s|…|\.\.\./g, "");

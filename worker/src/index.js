@@ -269,7 +269,7 @@ async function onText(env, ev) {
   if (t === "連携") {
     const tok = await newAssistToken(env);
     return reply(env, ev.replyToken, [
-      { type: "text", text: "iPhoneのSafariでトーカレに返信案を出す設定です。\n\n① App Storeで「Userscripts」を入れる\n② 設定 → アプリ → Safari → 機能拡張 → Userscripts をオン(すべてのWebサイトで許可)\n③ 下のリンクをSafariで開き、アドレスバー横の「ぁあ」(またはパズル)→ Userscripts →「Install」\n\n※リンクはあなた専用です。人に送らないでください。もう一度「連携」と送ると古いリンクは使えなくなります" },
+      { type: "text", text: "iPhoneのSafariで東カレに返信案を出す設定です。\n\n① App Storeで「Userscripts」を入れる\n② 設定 → アプリ → Safari → 機能拡張 → Userscripts をオン(すべてのWebサイトで許可)\n③ 下のリンクをSafariで開き、アドレスバー横の「ぁあ」(またはパズル)→ Userscripts →「Install」\n\n※リンクはあなた専用です。人に送らないでください。もう一度「連携」と送ると古いリンクは使えなくなります" },
       { type: "text", text: `${env.ORIGIN}/assist/install?t=${tok}` },
     ]);
   }

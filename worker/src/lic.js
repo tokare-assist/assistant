@@ -61,7 +61,7 @@ function noticeScript(st, expired) {
   else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。` + (note ? "メンバーシップ限定記事の「今月の合言葉」を入れると1か月延びます。" : "継続はお振込みで。");
   const canRenew = note && !["nokey", "other"].includes(st.reason);
   const link = note && st.join ? `<br><a href="${esc(st.join)}" style="color:#e8c88e">メンバーシップのページ</a>` : st.apply ? `<br><a href="${esc(st.apply)}" style="color:#e8c88e">お申し込み・お振込み先</a>` : "";
-  const html = `<b>トーカレアシスタント</b><br>${esc(msg)}${link}` + (canRenew
+  const html = `<b>東カレアシスタント</b><br>${esc(msg)}${link}` + (canRenew
     ? `<div style="display:flex;gap:6px;margin-top:8px"><input placeholder="今月の合言葉" style="flex:1;min-width:0;font-size:16px;padding:6px 8px;border-radius:8px;border:1px solid #B08D57;background:#fff;color:#222"><button data-go style="border:0;border-radius:16px;background:#B08D57;color:#fff;padding:6px 14px;font-size:14px">更新</button></div><div data-r style="font-size:12px;margin-top:4px"></div>` : "");
   return `(() => {
   ${expired ? "" : 'try { if (sessionStorage.getItem("ta_lic_seen")) return; sessionStorage.setItem("ta_lic_seen", "1"); } catch (e) {}'}
@@ -85,7 +85,7 @@ function noticeScript(st, expired) {
 })();\n`;
 }
 
-// 期限切れのとき、本体の代わりに配る小さなスクリプト(トーカレの画面上にお知らせだけ出す)
+// 期限切れのとき、本体の代わりに配る小さなスクリプト(東カレの画面上にお知らせだけ出す)
 export function expiredScript(st) {
   return noticeScript(st, true);
 }
@@ -214,8 +214,8 @@ button.sub{background:#fff;color:var(--g);border:1px solid var(--g)}button.red{b
 async function applyPage(env, url) {
   const s = await settings(env);
   if (s.join) return applyPageNote(s);
-  const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>お申し込み｜トーカレアシスタント</title>${STYLE}</head><body>
-<header>トーカレアシスタント お申し込み</header><main>
+  const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>お申し込み｜東カレアシスタント</title>${STYLE}</head><body>
+<header>東カレアシスタント お申し込み</header><main>
 <div class="card"><h2>料金</h2><div class="big">月額 ${PRICE.toLocaleString()}円(税込)</div><div class="s">${trialDays(s) ? `申し込むとすぐ <b>${trialDays(s)}日間無料</b>で試せます(キーがこの画面に出ます)。続ける場合はお振込みで、残りの日数に1か月が足されます。` : "お振込みを確認した日から1か月ご利用いただけます。"}</div></div>
 <div class="card"><h2>1. 申し込む</h2>
 <form method="post"><label>お名前</label><input name="name" required maxlength="40">
@@ -230,8 +230,8 @@ async function applyPage(env, url) {
 
 function applyPageNote(s) {
   const days = trialDays(s);
-  const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>お申し込み｜トーカレアシスタント</title>${STYLE}</head><body>
-<header>トーカレアシスタント お申し込み</header><main>
+  const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>お申し込み｜東カレアシスタント</title>${STYLE}</head><body>
+<header>東カレアシスタント お申し込み</header><main>
 <div class="card"><h2>料金</h2><div class="big">月額 ${PRICE.toLocaleString()}円</div><div class="s">note のメンバーシップでお支払いいただきます。${days ? `まず <b>${days}日間無料</b>で試すこともできます。` : ""}</div></div>
 <div class="card"><h2>1. note のメンバーシップに入る</h2><a class="btn" href="${esc(s.join)}">メンバーシップのページへ</a><div class="s">入ると、限定記事で「今月の合言葉」が見られます。${days ? "お試しだけなら、ここは飛ばしてOKです。" : ""}</div></div>
 <div class="card"><h2>2. キーを受け取る</h2>
@@ -239,7 +239,7 @@ function applyPageNote(s) {
 <label>メールアドレス</label><input name="email" type="email" required maxlength="80">
 <label>今月の合言葉${days ? `(空欄なら${days}日間のお試し)` : ""}</label><input name="pass" maxlength="40" autocomplete="off">
 <button>キーを受け取る</button></form></div>
-<div class="card"><h2>3. キーを入れる</h2><p>表示されたキーを、導入マニュアルの「CONFIG」に <b>LICENSE_KEY=キー</b> の1行で足してください。翌月からは、トーカレの画面に出る入力欄に「今月の合言葉」を入れるだけで延長されます。</p></div>
+<div class="card"><h2>3. キーを入れる</h2><p>表示されたキーを、導入マニュアルの「CONFIG」に <b>LICENSE_KEY=キー</b> の1行で足してください。翌月からは、東カレの画面に出る入力欄に「今月の合言葉」を入れるだけで延長されます。</p></div>
 <p class="s"><a href="/lic/law">特定商取引法に基づく表記</a></p></main></body></html>`;
   return new Response(html, { headers: H });
 }
@@ -259,13 +259,13 @@ async function applySubmit(req, env, url) {
 <div class="card" style="border-color:#B08D57"><h2>${title}</h2><p class="big k" style="font-size:20px">${esc(k)}</p><p>導入マニュアルの「CONFIG」に、次の1行を足してください。</p>
 <pre style="background:#1d1a16;color:#f3e6cc;border-radius:10px;padding:10px;overflow-x:auto">LICENSE_KEY=${esc(k)}</pre><p class="s">この画面は保存(スクリーンショット)しておいてください。${note || ""}</p></div></main></body></html>`, { headers: H });
     const fail = (m) => new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>お申し込み</title>${STYLE}</head><body><header>お申し込み</header><main><div class="card"><p>${m}</p><a class="btn" href="/lic/apply">戻る</a></div></main></body></html>`, { headers: H });
-    if (already) return fail(`このメールアドレスには、もうキーを発行しています。延長はトーカレの画面に出る入力欄に「今月の合言葉」を入れてください。キーをなくした場合は ${esc(s.email || "販売者")} までご連絡ください。`);
+    if (already) return fail(`このメールアドレスには、もうキーを発行しています。延長は東カレの画面に出る入力欄に「今月の合言葉」を入れてください。キーをなくした場合は ${esc(s.email || "販売者")} までご連絡ください。`);
     const today = jstDate();
     const k = newKey();
     if (pass && s.pass && norm(pass) === norm(s.pass)) {
       all[k] = { name: a.name, email: a.email, kana: "", until: addMonth(today), since: today, pays: [today], memo: "note", renewedFor: norm(s.pass) };
       await putJSON(env, "licenses", all);
-      return show(`ライセンスキー(${esc(all[k].until)}まで)`, k, "翌月からは、トーカレの画面の入力欄に新しい合言葉を入れると延長されます。");
+      return show(`ライセンスキー(${esc(all[k].until)}まで)`, k, "翌月からは、東カレの画面の入力欄に新しい合言葉を入れると延長されます。");
     }
     if (pass) return fail("合言葉が違うようです。メンバーシップ限定記事の最新の合言葉を入れてください。");
     const trials = await getJSON(env, "lic_trials", []);
@@ -274,7 +274,7 @@ async function applySubmit(req, env, url) {
     await putJSON(env, "licenses", all);
     trials.push({ email: a.email, kana: "", at: today });
     await putJSON(env, "lic_trials", trials.slice(-2000));
-    return show(`お試しのライセンスキー(${days}日間・${esc(all[k].until)}まで)`, k, "続ける場合は note のメンバーシップに入り、トーカレの画面の入力欄に「今月の合言葉」を入れてください。");
+    return show(`お試しのライセンスキー(${days}日間・${esc(all[k].until)}まで)`, k, "続ける場合は note のメンバーシップに入り、東カレの画面の入力欄に「今月の合言葉」を入れてください。");
   }
   const trials = await getJSON(env, "lic_trials", []);
   // お試しは1人1回: 同じメール・同じ振込名義では出さない
@@ -309,7 +309,7 @@ async function lawPage(env) {
     ["販売価格", `月額 ${PRICE.toLocaleString()}円(税込)${trialDays(s) ? `。お申し込みから${trialDays(s)}日間は無料でお試しいただけます(お一人様1回)` : ""}`], ["商品代金以外の必要料金", "振込手数料、インターネット接続料金、Claude API の利用料(お客様のアカウントに直接請求されます)"],
     ["支払方法", s.join ? "note のメンバーシップ(note の決済方法に準じます)" : "銀行振込(前払い)"], ["支払時期", "ご利用開始前・各月の更新前"], ["提供時期", "入金確認後、メールでライセンスキーをお送りします"],
     ["返品・キャンセル", "デジタル商品の性質上、入金後の返金には応じかねます。次月分のお振込みをしなければ自動で終了します"],
-    ["動作環境", "iPhone(Safari)/ Android(Firefox)/ パソコン(Chrome・Edge・Firefox)。トーカレのアカウントと Gmail が必要です"],
+    ["動作環境", "iPhone(Safari)/ Android(Firefox)/ パソコン(Chrome・Edge・Firefox)。東カレのアカウントと Gmail が必要です"],
   ];
   return new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>特定商取引法に基づく表記</title>${STYLE}</head><body><header>特定商取引法に基づく表記</header><main><div class="card"><table>
 ${rows.map(([k, v]) => `<tr><th style="width:9em">${k}</th><td>${esc(v)}</td></tr>`).join("")}</table></div></main></body></html>`, { headers: H });
@@ -395,10 +395,10 @@ async function adminPage(env, url) {
 <header>ライセンス管理</header><main>
 ${nl ? `<div class="card" style="border-color:#B08D57"><h2>キーを発行しました → この文面をメールで送ってください</h2><textarea rows="10" id="m" readonly>${esc(mail)}</textarea>
 <div class="row"><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('m').value).then(()=>this.textContent='コピーしました')">文面をコピー</button>
-<a class="btn sub" style="background:#fff;color:#B08D57;border:1px solid #B08D57" href="mailto:${esc(nl.email)}?subject=${encodeURIComponent("トーカレアシスタント ライセンスキー")}&body=${encodeURIComponent(mail)}">メールアプリで開く</a></div></div>` : ""}
+<a class="btn sub" style="background:#fff;color:#B08D57;border:1px solid #B08D57" href="mailto:${esc(nl.email)}?subject=${encodeURIComponent("東カレアシスタント ライセンスキー")}&body=${encodeURIComponent(mail)}">メールアプリで開く</a></div></div>` : ""}
 ${s.join ? `<div class="card" style="border-color:#B08D57"><h2>今月の合言葉</h2><div class="big">${esc(s.pass || "(未設定)")}</div>
 <form method="post" class="row"><input type="hidden" name="act" value="pass"><input name="pass" placeholder="新しい合言葉" style="flex:1"><button>変更</button></form>
-<div class="s">月が変わったら新しくして、note のメンバーシップ限定記事にも同じものを書いてください。会員はトーカレの画面で入れると1か月延びます。</div></div>` : ""}
+<div class="s">月が変わったら新しくして、note のメンバーシップ限定記事にも同じものを書いてください。会員は東カレの画面で入れると1か月延びます。</div></div>` : ""}
 <div class="card"><h2>有料 ${active}人・月 ${(active * PRICE).toLocaleString()}円${trying ? `　お試し中 ${trying}人` : ""}</h2><div class="s">申し込みページ: <a href="/lic/apply">${esc(url.origin)}/lic/apply</a>(これをお客さんに送る)</div></div>
 <div class="card"><h2>新しい申し込み ${pending.length}件</h2>${pending.length ? `<table>${pend}</table>` : '<div class="s">まだありません</div>'}</div>
 <div class="card"><h2>お客さん ${Object.keys(all).length}人</h2>${rows ? `<table>${rows}</table>` : '<div class="s">まだいません</div>'}

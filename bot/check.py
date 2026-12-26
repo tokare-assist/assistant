@@ -59,7 +59,7 @@ _NORM = re.compile(r"\s|…|\.\.\.")
 
 
 def full_learn_run(t, limit=200, want=100):
-    """導入直後の学習。進み具合を learn_progress に書き、トーカレの画面に「学習中 ◯%」を出す。
+    """導入直後の学習。進み具合を learn_progress に書き、東カレの画面に「学習中 ◯%」を出す。
     学習中は自動送信・返信案を止める(中途半端なナレッジで送らないため)。"""
     import time as _t
     t0 = int(_t.time() * 1000)
@@ -335,6 +335,6 @@ if __name__ == "__main__":
     except Exception as e:
         traceback.print_exc()
         try:
-            line.text(f"⚠️ トーカレの確認でエラーが出ました\n{type(e).__name__}: {e}"[:500])
+            line.text(f"⚠️ 東カレの確認でエラーが出ました\n{type(e).__name__}: {e}"[:500])
         finally:
             raise

@@ -89,7 +89,7 @@ section .hint{font-size:11px;color:var(--muted);margin:0 0 6px}
 .add{border:0;background:transparent;color:var(--gold);font-size:14px;padding:6px 0 2px}
 .empty{font-size:13px;color:#bbb;padding:4px 0}
 </style></head><body>
-<header><a href="https://tokyo-calendar-date.jp/friend/index" aria-label="トーカレに戻る">←</a><h1>本人のナレッジ</h1><span id="status"></span></header>
+<header><a href="https://tokyo-calendar-date.jp/friend/index" aria-label="東カレに戻る">←</a><h1>本人のナレッジ</h1><span id="status"></span></header>
 <main>
 <div class="meta"><span>自動のまとめ: ${esc(p.updated || "未作成")}${p.messages ? `(${p.messages}通から)` : ""}</span>
 <button id="refresh">今すぐまとめ直す</button></div>

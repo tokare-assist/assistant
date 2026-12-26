@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         トーカレアシスタント
-// @description  トーカレのウェブ版に返信案とオン/オフのスイッチを足す
+// @description  東カレのウェブ版に返信案とオン/オフのスイッチを足す
 // @version      2.0.0
 // @updateURL    __WORKER__/assist/toukare-assist.user.js?t=__TOKEN__
 // @downloadURL  __WORKER__/assist/toukare-assist.user.js?t=__TOKEN__
@@ -13,7 +13,7 @@
 
 (function () {
   "use strict";
-  // アシスタントの不具合でトーカレの画面を壊さないよう、エラーは表に出さず握りつぶす
+  // アシスタントの不具合で東カレの画面を壊さないよう、エラーは表に出さず握りつぶす
   window.addEventListener("unhandledrejection", (e) => {
     if (String(e.reason && e.reason.stack || "").includes("assist")) e.preventDefault();
   });
@@ -41,7 +41,7 @@
   } catch (e) {}
 
   // ---------- ホーム画面に置いたときのアイコンと名前 ----------
-  // 「ホーム画面に追加」で、トーカレAIのアイコンと名前になるようにする
+  // 「ホーム画面に追加」で、東カレAIのアイコンと名前になるようにする
   try {
     document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="apple-touch-icon-precomposed"],link[rel="manifest"],meta[name="apple-mobile-web-app-title"]').forEach((el) => el.remove());
     const icon = document.createElement("link");
@@ -49,7 +49,7 @@
     icon.href = WORKER + "/assist/icon.png";
     const title = document.createElement("meta");
     title.name = "apple-mobile-web-app-title";
-    title.content = "トーカレAI";
+    title.content = "東カレAI";
     document.head.append(icon, title);
   } catch (e) {}
 
@@ -162,7 +162,7 @@
   }
   loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); });
 
-  // ---------- トーカレのログインコード(Gmail を設定していない人だけ。最初の1回と、ログインが切れたとき) ----------
+  // ---------- 東カレのログインコード(Gmail を設定していない人だけ。最初の1回と、ログインが切れたとき) ----------
   let loginPoll = null;
   function loginBox() {
     const w = state.login;
@@ -184,7 +184,7 @@
     b.dataset.phase = w.phase;
     const btn = "background:#B08D57;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:bold";
     if (w.phase === "go") {
-      b.innerHTML = '<b>🔑 AIの準備: トーカレのログインを1回だけ</b><div style="font-size:13px;color:#c9bfa8;margin:4px 0 10px">ボタンを押すと、トーカレからメールにコードが届きます。そのコードをここに入れてください。</div>'
+      b.innerHTML = '<b>🔑 AIの準備: 東カレのログインを1回だけ</b><div style="font-size:13px;color:#c9bfa8;margin:4px 0 10px">ボタンを押すと、東カレからメールにコードが届きます。そのコードをここに入れてください。</div>'
         + `<button id="ta-login-go" style="${btn}">コードを送ってもらう</button>`;
       b.querySelector("#ta-login-go").onclick = (e) => {
         e.target.disabled = true; e.target.textContent = "送ってもらっています…";
@@ -208,7 +208,7 @@
   }
 
   // ---------- iPad でパソコン用のページ(アプリのダウンロード案内だけ)が出たときの案内 ----------
-  // iPad の Safari はパソコン用のページを開くので、トーカレがログイン画面を出さずにアプリの案内だけを出す
+  // iPad の Safari はパソコン用のページを開くので、東カレがログイン画面を出さずにアプリの案内だけを出す
   try {
     const iPad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     if (iPad && document.querySelector('a[href*="itunes.apple.com"], a[href*="apps.apple.com"]') && !document.querySelector('a[href*="/friend/"]')) {
@@ -221,7 +221,7 @@
   } catch (e) {}
 
   // ---------- トーク画面の左上「戻る」を確実に効かせる ----------
-  // トーカレのトーク画面はスクロールの部品(iScroll)が指の動きを先に取るので、戻るのタップが拾われにくい。
+  // 東カレのトーク画面はスクロールの部品(iScroll)が指の動きを先に取るので、戻るのタップが拾われにくい。
   // ボタンはそのまま(見た目も位置も変えない)で、指を離した瞬間にメッセージ一覧へ1回だけ移る。
   // 戻り先は「一覧」と決め打ち(history.back を使わない)なので、二重に戻ることはない
   function fixBack() {
@@ -306,7 +306,7 @@
         + `<div class="tl-s">${p.total ? `${p.done} / ${p.total} 人分を読みました` : "準備しています…"}${left ? ` ・ あと約${left}分` : ""}</div>`
         + `<div class="tl-tip">いま覚えていること: ${tip}</div>`
         + `<div class="tl-s">終わると、あなたらしい精度の高いAIになります。それまでAIの機能はお休みです。<br>未読のトークは開かないので、既読はつきません。</div>`
-        + `<button class="tl-min">トーカレだけ先に使う</button></div>`;
+        + `<button class="tl-min">東カレだけ先に使う</button></div>`;
       o.querySelector(".tl-min").onclick = () => { learnMini = true; learnOverlay(); };
     }
     if (!learnPoll) learnPoll = setInterval(() => loadState().then(learnOverlay), 8000);
@@ -822,7 +822,7 @@
       show("");
       while (liked < cfg.count && !stop) {
         if (!queue.length) {
-          // 一覧の一番下までスクロールして、トーカレ自身に次の人たちを読み込ませる
+          // 一覧の一番下までスクロールして、東カレ自身に次の人たちを読み込ませる
           show("下までスクロールして次の人たちを読み込み中…");
           pop.close();
           window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
@@ -922,8 +922,8 @@
           }
           if (!lr.ok) throw new Error(M.btn + " " + lr.status);
           const alertMsg = (lt.match(/alert\(\s*["']([^"']{1,80})/) || [])[1];
-          if (alertMsg) return finish("トーカレ側で止まりました: " + plain(alertMsg));
-          // 押せたかをトーカレの返事で確かめる(ボタンが「いいね済み」に変わる)
+          if (alertMsg) return finish("東カレ側で止まりました: " + plain(alertMsg));
+          // 押せたかを東カレの返事で確かめる(ボタンが「いいね済み」に変わる)
           if (modeKey !== "thanks" && (!/user_buttons/.test(lt) || lt.includes("post_like(" + uid + ")"))) throw new Error("いいねが反映されませんでした");
           if (modeKey === "thanks") {
             // 本当に返せたか: 一覧を読み直して、その人の「ありがとう」が消えているか確かめる

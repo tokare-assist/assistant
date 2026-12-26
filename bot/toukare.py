@@ -1,4 +1,4 @@
-"""ウェブ版トーカレをスマホとして開いて、読み取り・送信をする部分。
+"""ウェブ版東カレをスマホとして開いて、読み取り・送信をする部分。
 画面の構造は 2026-12-15 時点のスマホ版ウェブを実際に読んで合わせてある。"""
 import os
 import re
@@ -224,27 +224,27 @@ class Toukare:
     def _login_once(self, get_code):
         requested = self._request_code()
         if not self._enter_code(get_code(requested)):
-            raise RuntimeError("トーカレへのログインに失敗しました")
+            raise RuntimeError("東カレへのログインに失敗しました")
 
     def _login_by_hand(self):
-        """Gmail を設定していない人: トーカレの画面(スマホ)に出る入力欄に、メールで届いたコードを本人が入れる。
+        """Gmail を設定していない人: 東カレの画面(スマホ)に出る入力欄に、メールで届いたコードを本人が入れる。
         1) 画面に「コードを送ってもらう」→ 押されたらコードを頼む 2) 入れてもらったコードでログイン。間違いは3回までやり直せる"""
         wait_go = int(os.environ.get("LOGIN_WAIT_MIN") or 10) * 60
         state.delete("login_go"); state.delete("login_code")
         state.put("login_wait", {"phase": "go", "at": int(time.time() * 1000)})
         try:
             if not _poll(lambda: state.get("login_go"), wait_go):
-                raise RuntimeError("トーカレのログイン待ち: 画面の「コードを送ってもらう」が押されませんでした")
+                raise RuntimeError("東カレのログイン待ち: 画面の「コードを送ってもらう」が押されませんでした")
             for tries in range(3):
                 state.delete("login_code")
                 self._request_code()
                 state.put("login_wait", {"phase": "code" if tries == 0 else "retry", "at": int(time.time() * 1000)})
                 code = _poll(lambda: state.get("login_code"), 600)
                 if not code:
-                    raise RuntimeError("トーカレのログイン待ち: コードが入力されませんでした")
+                    raise RuntimeError("東カレのログイン待ち: コードが入力されませんでした")
                 if self._enter_code(re.sub(r"\D", "", str(code))):
                     return
-            raise RuntimeError("トーカレへのログインに失敗しました(コードが3回ちがいました)")
+            raise RuntimeError("東カレへのログインに失敗しました(コードが3回ちがいました)")
         finally:
             state.delete("login_wait"); state.delete("login_go"); state.delete("login_code")
 

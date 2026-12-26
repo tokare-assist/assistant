@@ -1,5 +1,5 @@
 // iPhone の Safari(Userscripts アプリ)から呼ばれる API。
-// トーカレの画面に出す返信案やオン/オフはここを通る。
+// 東カレの画面に出す返信案やオン/オフはここを通る。
 import SCRIPT from "./toukare-assist.user.js";
 import LOADER from "./loader.user.js";
 import { getKnowledge, renderKnowledge, saveKnowledge, knowledgePage } from "./knowledge.js";
@@ -116,7 +116,7 @@ export async function assistApi(req, env, url) {
     });
   }
 
-  // トーカレのログインコード(Gmail を設定していない人): 画面の入力欄から受け取って、GitHub 側のログイン処理に渡す
+  // 東カレのログインコード(Gmail を設定していない人): 画面の入力欄から受け取って、GitHub 側のログイン処理に渡す
   if (url.pathname === "/assist/login" && req.method === "POST") {
     const w = await loginWait(env);
     if (!w) return json({ ok: false, error: "いまはログイン待ちではありません" }, 409);
