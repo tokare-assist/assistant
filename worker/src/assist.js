@@ -39,7 +39,7 @@ async function updateInfo(env) {
       await env.KV.put("update_check", JSON.stringify(c)).catch(() => {});
     } catch (e) { c = c || { latest: "", at: Date.now() }; }
   }
-  if (!c.latest || c.latest <= VERSION) return null;
+  if (!c.latest || c.latest.localeCompare(VERSION, "en", { numeric: true }) <= 0) return null; // 「.10」を「.9」より新しいと数える
   const approved = await env.KV.get("update_approved");
   return { current: VERSION, latest: c.latest, approved: approved === c.latest };
 }
