@@ -143,7 +143,10 @@ def build(t, chats, limit_chats=100):
         if total > 60000 or len(lines) >= 800:
             break
     rally = _rally(per_chat) + _times(pairs)
-    text = (f"# 本人のプロフィール\n{my or '(なし)'}\n\n# 数字で見た文体\n{_stats(pairs, rally)}\n\n{_choices_text()}"
+    prev_know = render(get_knowledge())
+    text = (f"# 本人のプロフィール\n{my or '(なし)'}\n\n"
+            f"# これまでに積み上げたナレッジ(過去のやり取りから学んだもの。今回のメッセージと食い違うものは新しい方に直し、"
+            f"まだ正しいものはそのまま出し直す。新しくわかったことを足す)\n{prev_know or '(まだなし)'}\n\n# 数字で見た文体\n{_stats(pairs, rally)}\n\n{_choices_text()}"
             "# 本人の送ったメッセージ(直前の相手の発言つき。「｜」は連投の区切り。上ほど新しい。新しい書き方・やり方ほど重視すること)\n" + ("\n\n".join(lines) or "(まだ少ない)"))
     keys = [k for k, _, _ in SECTIONS]
     tool = {"name": "submit_knowledge", "description": "本人のナレッジを項目ごとに提出する",
@@ -184,14 +187,21 @@ def get_knowledge():
 
 
 def merge(know, auto):
-    """自動のまとめで「自動」の項目だけ入れ替える。自分で書いた/直した項目と、消した項目は守る。"""
+    """自動のまとめを今までのナレッジに積み上げる(新しいものを上に、今までのものも残す)。
+    自分で書いた/直した項目と、消した項目は守る。1項目あたり自動のものは最大30まで(古いものから押し出す)。"""
     dismissed = set(know.get("dismissed", []))
     for key, _, _ in SECTIONS:
-        mine = [i for i in know["sections"].get(key, []) if i.get("src") == "me"]
+        cur = know["sections"].get(key, [])
+        mine = [i for i in cur if i.get("src") == "me"]
+        old_auto = [i for i in cur if i.get("src") == "auto"]
         have = {i["text"] for i in mine}
-        new = [{"text": str(t).strip(), "src": "auto"} for t in (auto.get(key) or [])
-               if str(t).strip() and str(t).strip() not in have and str(t).strip() not in dismissed]
-        know["sections"][key] = mine + new[:15]
+        new = []
+        for t in (auto.get(key) or []):
+            t = str(t).strip()
+            if t and t not in have and t not in dismissed and t not in {i["text"] for i in new}:
+                new.append({"text": t, "src": "auto"})
+        keep = [i for i in old_auto if i["text"] not in {n["text"] for n in new} and i["text"] not in dismissed]
+        know["sections"][key] = mine + (new + keep)[:30]
     return know
 
 
