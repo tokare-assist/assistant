@@ -6,6 +6,7 @@ import { getKnowledge, renderKnowledge, saveKnowledge, knowledgePage } from "./k
 import { fitScore, recordEvent, getCloud, setCloud, statsPage, recordCost, pickModel, MODES } from "./extras.js";
 import { installPage } from "./install.js";
 import ICON from "./icon.js";
+import VERSION from "./version.js";
 import { licenseState, expiredScript, soonBanner, renewLicense } from "./lic.js";
 
 const CORS = {
@@ -21,6 +22,25 @@ const getJSON = async (env, key, def = null) => {
   const v = await env.KV.get(key);
   return v === null ? def : JSON.parse(v);
 };
+
+// ---------- アップデートのお知らせ(お客さんのコピーだけ) ----------
+// ひな形の最新バージョンを6時間に1回見に行き、自分より新しければ画面に「アップデートあり」を出す。
+// 更新するかどうかはお客さんが決める(GitHub の「アップデート」を押したときだけ取り込む)。
+async function updateInfo(env) {
+  if (!env.LICENSE_SERVER || !env.GH_REPO) return null; // 販売者自身の Worker では出さない
+  let c = null;
+  try { c = JSON.parse((await env.KV.get("update_check")) || "null"); } catch (e) {}
+  if (!c || Date.now() - c.at > 6 * 3600e3) {
+    try {
+      const r = await fetch("https://raw.githubusercontent.com/tokare-assist/assistant/main/worker/src/version.js", { cf: { cacheTtl: 600 } });
+      const latest = r.ok ? ((await r.text()).match(/"([^"]+)"/) || [])[1] || "" : "";
+      c = { latest, at: Date.now() };
+      await env.KV.put("update_check", JSON.stringify(c)).catch(() => {});
+    } catch (e) { c = c || { latest: "", at: Date.now() }; }
+  }
+  if (!c.latest || c.latest <= VERSION) return null;
+  return { current: VERSION, latest: c.latest, url: `https://github.com/${env.GH_REPO}/actions/workflows/update.yml` };
+}
 
 // ---------- 連携用のトークン ----------
 export async function newAssistToken(env) {
@@ -81,6 +101,7 @@ export async function assistApi(req, env, url) {
     return json({
       enabled: await getJSON(env, "enabled", {}),
       profileAi: !!((await getJSON(env, "profile_ai", null)) || {}).ok,
+      update: await updateInfo(env),
       // 自動返信の予定(ゲージ用): pid → { from, at, kind }
       auto: Object.fromEntries(Object.entries((await getJSON(env, "auto_reply", {})) || {})
         .filter(([, a]) => a && a.at && !a.wait)

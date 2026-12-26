@@ -230,6 +230,14 @@
     const n = state.nudge.length;
     const nf = (state.fresh || []).length;
     bar.innerHTML = `${nf ? `<button class="ta-filter" data-k="fresh">🆕<span class="lbl"> 新マッチ</span> ${nf}</button>` : ""}<button class="ta-cal">📅 候補日</button><button class="ta-know">🧠<span class="lbl"> ナレッジ</span></button><button class="ta-stats">📊<span class="lbl"> 成績</span></button><button class="ta-off">全部オフ</button><span class="ta-upd"></span>`;
+    if (state.update && state.update.url) {
+      const up = document.createElement("a");
+      up.className = "ta-filter";
+      up.href = state.update.url;
+      up.textContent = "🆕 アップデートあり";
+      up.title = "GitHub で「Run workflow」を押すと最新版になります";
+      bar.prepend(up);
+    }
     bar.querySelector(".ta-stats").addEventListener("click", () => {
       location.href = WORKER + "/assist/stats?t=" + TOKEN;
     });

@@ -2,6 +2,7 @@ name: セットアップ
 # 最初に1回「Run workflow」を押すだけ。Cloudflare の準備 → 公開 → トーカレに初ログイン → 導入リンクを表示 まで全部自動。
 # (worker/ を変えたときも自動で更新されます)
 on:
+  workflow_call: # 「アップデート」から呼ばれる
   workflow_dispatch:
     inputs:
       subdomain:
@@ -35,6 +36,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # アップデート直後の最新版を使う
       - name: 設定を読み込む
         run: bash scripts/load_config.sh
         env:
