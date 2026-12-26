@@ -207,6 +207,19 @@
     }
   }
 
+  // ---------- iPad でパソコン用のページ(アプリのダウンロード案内だけ)が出たときの案内 ----------
+  // iPad の Safari はパソコン用のページを開くので、トーカレがログイン画面を出さずにアプリの案内だけを出す
+  try {
+    const iPad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    if (iPad && document.querySelector('a[href*="itunes.apple.com"], a[href*="apps.apple.com"]') && !document.querySelector('a[href*="/friend/"]')) {
+      const h = document.createElement("div");
+      h.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:#141418;color:#f3e7c9;"
+        + "border:1px solid #B08D57;border-radius:14px;padding:14px;font-size:15px;line-height:1.6;box-shadow:0 6px 24px rgba(0,0,0,.4)";
+      h.innerHTML = "<b>📱 iPad ではここを1回だけ</b><br>アドレスバーの左の <b>パズルのマーク</b>(または ぁあ)→ <b>「モバイル用Webサイトを表示」</b> を押すと、ログイン画面が出ます。";
+      document.body.appendChild(h);
+    }
+  } catch (e) {}
+
   // ---------- トーク画面の左上「戻る」を確実に効かせる ----------
   // トーカレのトーク画面はスクロールの部品(iScroll)が指の動きを先に取るので、戻るのタップが拾われにくい。
   // ボタンはそのまま(見た目も位置も変えない)で、指を離した瞬間にメッセージ一覧へ1回だけ移る。

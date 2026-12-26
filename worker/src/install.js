@@ -38,7 +38,7 @@ summary{font-weight:bold;color:#6d5631}
     <li><b>設定</b>アプリ → <b>アプリ</b> → <b>Safari</b> → <b>機能拡張</b> → <b>Userscripts</b> をオン →「その他のWebサイト」を<b>許可</b><span class="s">はじめは「確認」になっています。必ず「許可」に変えてください</span></li>
     <li>このページを <b>Safari</b> で開いたまま、下のボタンを押す<a class="btn" data-install>インストール用ページを開く</a>
       <span class="s">開いたら、アドレスバーの <b>ぁあ</b>(またはパズルのマーク)→ <b>Userscripts</b> → <b>Install</b>。このあと一覧に出なくても大丈夫です(トーカレのページでだけ出ます)</span></li>
-    <li>Safari で <b>トーカレ</b> を開いてログイン。画面の上に<b>金色の線</b>、メッセージ一覧の上に <b>⚙️ アシスタント</b> が出れば完了<a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a></li>
+    <li>Safari で <b>トーカレ</b> を開いてログイン。画面の上に<b>金色の線</b>、メッセージ一覧の上に <b>⚙️ アシスタント</b> が出れば完了<span class="s">iPad でアプリのダウンロード案内しか出ないときは、アドレスバーの <b>パズルのマーク</b> → <b>モバイル用Webサイトを表示</b></span><a class="btn sub" href="https://tokyo-calendar-date.jp/friend/index">トーカレを開く</a></li>
   </ol>
 
   <ol data-k="android">
