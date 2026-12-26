@@ -171,9 +171,17 @@ export async function assistApi(req, env, url) {
     }
   }
 
+  // 本人がトークを開いた: 最後のメッセージを「もう見た」として覚える(裏で開いても既読が増えない人)
+  if (url.pathname === "/assist/seen" && req.method === "POST") {
+    const { pid, text } = await req.json();
+    if (pid && text) await rememberSeen(env, String(pid), String(text));
+    return json({ ok: true });
+  }
+
   if (url.pathname === "/assist/sent" && req.method === "POST") {
     // 画面から送った文章も文体見本に足す
-    const { text } = await req.json();
+    const { text, pid } = await req.json();
+    if (pid && text) await rememberSeen(env, pid, text);
     const samples = await getJSON(env, "style_samples", []);
     if (text && !samples.includes(text)) {
       samples.push(text);
@@ -341,6 +349,14 @@ export async function cachedDrafts(env, pid, messages) {
     return clean.length ? clean : null;
   }
   return null;
+}
+
+async function rememberSeen(env, pid, text) {
+  const known = (await getJSON(env, "known_last", {})) || {};
+  const t = text.slice(0, 200);
+  if (known[pid] === t) return;
+  known[pid] = t;
+  await env.KV.put("known_last", JSON.stringify(known)).catch(() => {});
 }
 
 export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh }) {

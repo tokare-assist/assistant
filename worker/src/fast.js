@@ -1,9 +1,9 @@
 // GitHub Actions を使わずに Worker だけで済ませる速い処理。
 // うまくいかなかったとき(ログイン切れなど)は false を返し、呼び出し側が GitHub Actions に任せる。
-import { fetchChatList, fetchChat, fetchProfile, sendMessage } from "./toukare.js";
+import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText } from "./toukare.js";
 import { makeDrafts, cachedDrafts } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
-import { trackMatches } from "./extras.js";
+import { trackMatches, bump as bumpStats } from "./extras.js";
 
 const getJSON = async (env, key, def = null) => {
   const v = await env.KV.get(key);
@@ -90,8 +90,26 @@ export async function fastCheck(env) {
 
 export { carousel };
 
-// 定期実行(10分ごと): AIオンの相手に新着があれば、先に返信案を作っておく。
-// 画面で「返信案」を押した瞬間に出せるようにするため。
+// ---------- AIオンの人への自動返信 ----------
+// 10分ごとに確認し、相手から新着があれば 15〜90分のランダムな間をあけて返す。
+// 夜中(0〜9時)に届いた分は、朝9時〜10時半ごろに返す。
+// 本人が「AIが返信します」と伝えたトーク(自分の発言に「AI」を含む)だけが対象。
+const AUTO_MIN = 15, AUTO_MAX = 90;   // 分
+const AUTO_DAY_CAP = 12;               // 1人あたり1日の自動返信の上限(相手もボットだった時の暴走よけ)
+const DISCLOSED = /AI|ＡＩ|エーアイ/i;
+const rand = (a, b) => a + Math.random() * (b - a);
+function dueAt(now) {
+  let t = now + rand(AUTO_MIN, AUTO_MAX) * 60e3;
+  const j = new Date(t + 9 * 3600e3);
+  if (j.getUTCHours() < 9) {
+    j.setUTCHours(9, 0, 0, 0);
+    t = j.getTime() - 9 * 3600e3 + rand(0, 90) * 60e3;
+  }
+  return Math.round(t);
+}
+const dayKey = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+
+// 定期実行(10分ごと): AIオンの相手に新着があれば、案を作り、時間が来たら自動で返す。
 const MAX_PRE = 4;
 export async function precompute(env) {
   const { chats, fresh } = await refreshList(env);
@@ -100,21 +118,57 @@ export async function precompute(env) {
   await trackMatches(env, chats).catch(() => 0);
   const enabled = await getJSON(env, "enabled", {});
   const targets = chats.slice(0, 20).filter((c) => enabled[c.id]);
-  let made = 0;
+  const autoBefore = (await getJSON(env, "auto_reply", {})) || {};
+  const auto = JSON.parse(JSON.stringify(autoBefore));
+  const knownBefore = (await getJSON(env, "known_last", {})) || {};
+  const known = { ...knownBefore };
+  let made = 0, sent = 0;
   const work = [];
   for (const c of targets) {
     if (work.length >= MAX_PRE) break;
     work.push((async () => {
       const page = await fetchChat(env, c.id);
       if (!page) return;
+      known[c.id] = lastText(page.messages);
       const real = page.messages.filter((m) => m.from !== "system");
-      if (real.length && real[real.length - 1].from === "me") return; // 相手の返事待ち
-      if (await cachedDrafts(env, c.id, page.messages)) return; // もう作ってある
-      const profile = await fetchProfile(env, c.id);
-      await makeDrafts(env, { pid: c.id, partner: c, messages: page.messages, profile, photo: page.photo });
-      made++;
+      if (!real.length || real[real.length - 1].from === "me") { if (auto[c.id]) auto[c.id] = { day: auto[c.id].day, n: auto[c.id].n }; return; } // 相手の返事待ち
+      const key = real[real.length - 1].id;
+      let drafts = await cachedDrafts(env, c.id, page.messages);
+      if (!drafts) {
+        const profile = await fetchProfile(env, c.id);
+        drafts = await makeDrafts(env, { pid: c.id, partner: c, messages: page.messages, profile, photo: page.photo });
+        made++;
+      }
+      if (!real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""))) {
+        auto[c.id] = { key, wait: "disclosure" }; // まだ「AIが返します」と伝えていない
+        return;
+      }
+      let a = auto[c.id];
+      if (!a || a.key !== key || a.wait) { auto[c.id] = { key, at: dueAt(Date.now()), day: a && a.day, n: a && a.n }; return; }
+      if (Date.now() < a.at) return;
+      const today = dayKey();
+      if (a.day !== today) { a.day = today; a.n = 0; }
+      if ((a.n || 0) >= AUTO_DAY_CAP) return;
+      const parts = drafts && drafts[0];
+      if (!parts || !parts.length) return;
+      const ok = await fastSend(env, c.id, parts);
+      if (ok) {
+        a.n = (a.n || 0) + 1;
+        a.key = "sent:" + key;
+        a.sentAt = Date.now();
+        delete a.at;
+        known[c.id] = parts[parts.length - 1];
+        await putJSON(env, `handled:${c.id}`, key);
+        sent++;
+      } else {
+        a.fail = (a.fail || 0) + 1;
+        if (a.fail >= 3) a.at = Date.now() + 3600e3; // 失敗が続いたら1時間おいて再挑戦
+      }
     })().catch(() => {}));
   }
   await Promise.all(work);
+  if (JSON.stringify(auto) !== JSON.stringify(autoBefore)) await putJSON(env, "auto_reply", auto);
+  if (JSON.stringify(known) !== JSON.stringify(knownBefore)) await putJSON(env, "known_last", known);
+  if (sent) await bumpStats(env, { autosent: sent });
   return made;
 }

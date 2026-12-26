@@ -60,6 +60,27 @@ export async function tk(env, path, opts = {}) {
 // ログイン切れだとトップページ(/?rp=...)へ飛ばされる
 export const loggedOut = (res) => !res || (res.status >= 300 && res.status < 400) || res.status === 401;
 
+// ---------- 既読をつけないための判定 ----------
+// トーク画面を開くと、トーカレ側で相手のメッセージが既読になる。
+// 裏で開いてよいのは「AIオン(自動返信)の人」「まだメッセージがない新しいマッチ」
+// 「一覧の最後のメッセージが、もう本人が見た(または送った)ものと同じ人」だけ。
+const normText = (s) => String(s || "").replace(/\s|…|\.\.\./g, "");
+export function sameLast(known, listLast) {
+  const a = normText(known), b = normText(listLast);
+  if (!a || !b) return false;
+  const head = b.slice(0, 20);
+  return a.startsWith(head) || a.endsWith(head) || a.includes(head);
+}
+export function safeToOpen(c, enabled, known) {
+  if (enabled && enabled[c.id]) return true;
+  if (/メッセージ交換を始めましょう/.test(c.last || "")) return true;
+  return sameLast((known || {})[c.id], c.last);
+}
+export const lastText = (messages) => {
+  const real = (messages || []).filter((m) => m.from !== "system");
+  return real.length ? real[real.length - 1].text : "";
+};
+
 // ---------- 読み取り ----------
 const strip = (h) => h.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")

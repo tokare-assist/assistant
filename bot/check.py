@@ -55,6 +55,25 @@ NUDGE_UNTIL_D = 10  # これより古いやり取りには送らない
 NUDGE_HOURS_JST = {12, 21}  # 追いメッセージ案を出す時間帯(手動の「確認」でも出る)
 
 
+_NORM = re.compile(r"\s|…|\.\.\.")
+
+
+def _safe(chats):
+    """裏で開いても既読が増えない人だけに絞る。
+    トーク画面を開くと相手のメッセージが既読になるので、AIオン(自動返信)の人・まだメッセージのない新しいマッチ・
+    一覧の最後のメッセージが本人の見た(送った)ものと同じ人だけを開く。"""
+    enabled = state.get("enabled", {}) or {}
+    known = state.get("known_last", {}) or {}
+    out = []
+    for c in chats:
+        last = c.get("last", "") or ""
+        b = _NORM.sub("", last)[:20]
+        a = _NORM.sub("", known.get(c["id"], "") or "")
+        if enabled.get(c["id"]) or "メッセージ交換を始めましょう" in last or (a and b and b in a):
+            out.append(c)
+    return out
+
+
 def _now():
     return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
 
@@ -173,7 +192,7 @@ def run_nudge_only():
     cards = []
     with Toukare() as t:
         chats = t.chat_list(limit=NUDGE_SCOPE)
-        _nudge_drafts(t, chats, samples, cards)
+        _nudge_drafts(t, _safe(chats), samples, cards)
     state.put("nudge_ids", NUDGE_PIDS)
     if cards:
         line.push_cards(cards, "追いメッセージ案")
@@ -190,11 +209,16 @@ def _funnel(t, chats):
     """成績ページ用: マッチ → 自分から送った → 返信あり → 日程の話 の人数を数える。
     一覧の更新時刻が変わった人だけトークを読み直す(前回の結果を使い回す)。"""
     cache = state.get("funnel_cache", {}) or {}
+    safe = _safe(chats)
     out = {}
     for c in chats:
         old = cache.get(c["id"])
         if old and old.get("when") == c["when"]:
             out[c["id"]] = old
+            continue
+        if c not in safe:
+            if old:
+                out[c["id"]] = old  # 相手から新着がある人は開かない(既読がつくため)。前回の結果のまま
             continue
         try:
             real = [m for m in t.chat(c["id"]) if m["from"] != "system"]
@@ -228,7 +252,7 @@ def run():
             if req:
                 state.delete("persona_request")
             try:
-                persona.build(t, chats)
+                persona.build(t, _safe(chats))
             except Exception:
                 traceback.print_exc()
         # iPhone の Safari から返信案を作るときに使う情報(メモは Worker 側で最新を足す)
@@ -241,17 +265,17 @@ def run():
 
         # 文体を覚えるため、見本が少ないうちは他のトークからも自分の発言を集める
         if len(samples) < 60:
-            for c in chats[:15]:
+            for c in _safe(chats)[:15]:
                 samples = _add_style(samples, t.chat(c["id"]))
 
         if line_on:
             _reply_drafts(t, chats, enabled, samples, reply_cards)
             if os.environ.get("NOTIFY") == "1" or _now().hour in NUDGE_HOURS_JST:
-                _nudge_drafts(t, chats[:NUDGE_SCOPE], samples, nudge_cards)
+                _nudge_drafts(t, _safe(chats[:NUDGE_SCOPE]), samples, nudge_cards)
                 state.put("nudge_ids", NUDGE_PIDS)
         else:
             # LINE を使わない(Safari 版だけ)ときは、🔔の対象だけ毎回調べ直す
-            _nudge_drafts(t, chats[:NUDGE_SCOPE], samples, nudge_cards, gen=False)
+            _nudge_drafts(t, _safe(chats[:NUDGE_SCOPE]), samples, nudge_cards, gen=False)
             state.put("nudge_ids", NUDGE_PIDS)
         try:
             _funnel(t, chats[:NUDGE_SCOPE])

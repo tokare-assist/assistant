@@ -880,9 +880,20 @@
     auto.textContent = on ? "AI オン" : "AI";
   }
   loadState().then(paintAuto);
+  // 開いたトークの最後のメッセージを「本人が見た」として覚えておく(裏の処理が既読をつけないように)
+  setTimeout(() => {
+    const real = readMessages().filter((m) => m.from !== "system");
+    if (real.length) api("/assist/seen", { pid, text: real[real.length - 1].text.slice(0, 200) }).catch(() => {});
+  }, 1500);
+  // AIオンなのに、まだ「AIが返信します」と伝えていないトークでは、自動返信が始まらないことを知らせる
+  function disclosureHint() {
+    if (!state.enabled[pid]) return;
+    const told = readMessages().some((m) => m.from === "me" && /AI|ＡＩ|エーアイ/i.test(m.text || ""));
+    if (!told) note("自動返信は、このトークで「AIが返信します」のように「AI」を含むメッセージを送ったあとに始まります");
+  }
   auto.addEventListener("click", () => {
     auto.textContent = "…";
-    api("/assist/toggle", { pid }).then((r) => { state.enabled[pid] = r.on; paintAuto(); }).catch(paintAuto);
+    api("/assist/toggle", { pid }).then((r) => { state.enabled[pid] = r.on; paintAuto(); disclosureHint(); }).catch(paintAuto);
   });
 
   panel.querySelector("#ta-close").addEventListener("click", () => {
@@ -1034,7 +1045,7 @@
   if (form) {
     form.addEventListener("submit", () => {
       const t = box.value.trim();
-      if (t) api("/assist/sent", { text: t }).catch(() => {});
+      if (t) api("/assist/sent", { text: t, pid }).catch(() => {});
       if (t && !choice && shown) {
         // 案は見たけど、どれも選ばず自分で書いて送った = 全部いまいちだった
         choice = { chosen: null, others: shown.map((x) => (Array.isArray(x) ? x : [x])), sent: [] };

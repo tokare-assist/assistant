@@ -1,6 +1,6 @@
 // いいね関連の追加機能: AI相性チェック / 成績の記録と表示 / 毎晩のクラウド自動いいね / 新しいマッチの検出
 import { getKnowledge } from "./knowledge.js";
-import { fetchChat, fetchProfile, tk, loggedOut } from "./toukare.js";
+import { fetchChat, fetchProfile, tk, loggedOut, safeToOpen } from "./toukare.js";
 import { makeDrafts, cachedDrafts } from "./assist.js";
 
 const getJSON = async (env, key, def = null) => {
@@ -203,9 +203,12 @@ export async function trackMatches(env, chats) {
   const readyBefore = (await getJSON(env, "first_ready", [])) || [];
   const ready = new Set(readyBefore);
   let work = 0;
+  const enabledNow = (await getJSON(env, "enabled", {})) || {};
+  const knownLast = (await getJSON(env, "known_last", {})) || {};
   for (const c of chats) {
     const v = log[c.id];
     if (!v || v.sent || work >= MAX_FIRST) continue;
+    if (!safeToOpen(c, enabledNow, knownLast)) continue; // 相手から届いている人は開かない(既読がつくため)
     work++;
     try {
       const page = await fetchChat(env, c.id);
