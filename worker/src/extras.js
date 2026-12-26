@@ -377,9 +377,14 @@ export async function statsPage(env, url) {
     <script>{
       const t = ${JSON.stringify(url.searchParams.get("t") || "")};
       document.getElementById("off").onclick = async (e) => {
+        if (e.target.dataset.done === "2") return;
         if (e.target.dataset.ok !== "1") { e.target.dataset.ok = "1"; e.target.textContent = "もう一度押すと全員オフになります"; return; }
+        if (e.target.dataset.done === "1") { // 元に戻す
+          await fetch("/assist/alloff/undo", { method: "POST", headers: { "X-Assist-Token": t } });
+          e.target.textContent = "元に戻しました"; e.target.dataset.done = "2"; return;
+        }
         await fetch("/assist/alloff", { method: "POST", headers: { "X-Assist-Token": t } });
-        e.target.textContent = "全員オフにしました";
+        e.target.textContent = "全員オフにしました(押すと元に戻せます)"; e.target.dataset.done = "1";
       };
       document.getElementById("sv").onclick = async () => {
         const m = document.getElementById("svm"); m.textContent = "保存中…";

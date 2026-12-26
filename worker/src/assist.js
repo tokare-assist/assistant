@@ -276,8 +276,16 @@ export async function assistApi(req, env, url) {
   }
 
   if (url.pathname === "/assist/alloff" && req.method === "POST") {
+    // 間違えて押しても戻せるように、直前のオン/オフを取っておく
+    const before = await env.KV.get("enabled");
+    if (before && before !== "{}") await env.KV.put("enabled_backup", before);
     await env.KV.put("enabled", "{}");
     return json({ ok: true });
+  }
+  if (url.pathname === "/assist/alloff/undo" && req.method === "POST") {
+    const b = await env.KV.get("enabled_backup");
+    if (b) await env.KV.put("enabled", b);
+    return json({ ok: !!b });
   }
 
   if (url.pathname === "/assist/draft" && req.method === "POST") {
