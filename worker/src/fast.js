@@ -109,7 +109,8 @@ function dueAt(now) {
     j.setUTCHours(9, 0, 0, 0);
     t = j.getTime() - 9 * 3600e3 + rand(0, 90) * 60e3;
   }
-  return Math.round(t);
+  // 確認は10分ごとなので、次の確認の時刻にそろえる(ゲージが0になった時に本当に送られるように)
+  return Math.ceil(t / 600e3) * 600e3;
 }
 // 自分のプロフィール編集ページに「AI」と書いてあるか(最初の1回と、確かめ直しを頼まれたときだけ見る)
 // プロフィールの文のうち「AI」を含むものを取り出す
@@ -194,7 +195,7 @@ export async function precompute(env) {
           auto[c.id] = { day: prev.day, n: prev.n, ...(prev.nudged ? { nudged: prev.nudged } : {}) };
           return;
         }
-        if (prev.nudgeFor !== lastId) { auto[c.id] = { day: prev.day, n: prev.n, nudgeFor: lastId, at: dueAt(Date.now()) }; return; }
+        if (prev.nudgeFor !== lastId) { auto[c.id] = { day: prev.day, n: prev.n, nudgeFor: lastId, from: Date.now(), at: dueAt(Date.now()) }; return; }
         if (Date.now() < prev.at) return;
         const past = (await getJSON(env, `nudge_sent:${c.id}`, [])) || [];
         const parts = await makeNudge(env, c, page.messages, past);
@@ -219,7 +220,7 @@ export async function precompute(env) {
         return;
       }
       let a = auto[c.id];
-      if (!a || a.key !== key || a.wait) { auto[c.id] = { key, at: dueAt(Date.now()), day: a && a.day, n: a && a.n }; return; }
+      if (!a || a.key !== key || a.wait) { auto[c.id] = { key, from: Date.now(), at: dueAt(Date.now()), day: a && a.day, n: a && a.n }; return; }
       if (Date.now() < a.at) return;
       const today = dayKey();
       if (a.day !== today) { a.day = today; a.n = 0; }

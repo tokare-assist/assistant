@@ -71,6 +71,8 @@
     .ta-pill{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:10px;line-height:16px;
       border:1px solid ${GOLD};color:${GOLD};background:transparent;vertical-align:middle;cursor:pointer}
     .ta-pill.on{background:${GOLD};color:#fff}
+    .ta-timer{display:inline-block;margin-left:6px;padding:0 6px;border-radius:10px;font-size:10px;line-height:16px;vertical-align:middle;
+      color:#7a5c22;background:#f3ead8;font-variant-numeric:tabular-nums;white-space:nowrap}
     .ta-new{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:10px;font-size:10px;line-height:16px;background:#e8f5e9;color:#2e7d32;vertical-align:middle}
     .ta-bell{margin-left:4px;font-size:11px}
     /* 一覧の上の操作バー: 文字は切らない。入りきらない時はボタン単位できれいに2行目へ */
@@ -115,6 +117,27 @@
   let state = { enabled: {}, nudge: [], fresh: [] };
   const loadState = () => api("/assist/state").then((s) => (state = s)).catch(() => {});
 
+  // ---------- 自動返信までのゲージ(1秒ごとに動く) ----------
+  function tickTimers() {
+    document.querySelectorAll(".ta-timer").forEach((el) => {
+      const a = state.auto && state.auto[el.dataset.pid];
+      if (!a) { el.remove(); return; }
+      const left = a.at - Date.now();
+      const done = Math.max(0, Math.min(1, (Date.now() - a.from) / Math.max(1, a.at - a.from)));
+      const label = a.kind === "nudge" ? "追いメッセ" : "次の返信";
+      let t;
+      if (left <= 0) t = "まもなく送信";
+      else {
+        const s = Math.ceil(left / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+        t = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0");
+      }
+      el.textContent = "⏱ " + (el.dataset.long ? label + " " : "") + t;
+      el.style.background = `linear-gradient(90deg,#e2cfa4 ${done * 100}%,#f3ead8 ${done * 100}%)`;
+    });
+  }
+  setInterval(tickTimers, 1000);
+  setInterval(() => loadState().then(tickTimers), 5 * 60 * 1000); // 予定が変わったら5分ごとに取り直す
+
   // ---------- メッセージ一覧: オン/オフと🔔 ----------
   function decorateList() {
     document.querySelectorAll('a[href^="/friend/chat/"]').forEach((a) => {
@@ -140,6 +163,12 @@
         }).catch(() => paint());
       }, true);
       span.after(pill);
+      if (state.auto && state.auto[pid]) {
+        const tm = document.createElement("span");
+        tm.className = "ta-timer";
+        tm.dataset.pid = pid;
+        pill.after(tm);
+      }
       if ((state.fresh || []).includes(pid)) {
         const nw = document.createElement("span");
         nw.className = "ta-new";
@@ -875,6 +904,10 @@
 
   function paintAuto() {
     paintHint();
+    let tm = panel.querySelector("#ta-bar .ta-timer");
+    if (state.auto && state.auto[pid]) {
+      if (!tm) { tm = document.createElement("span"); tm.className = "ta-timer"; tm.dataset.pid = pid; tm.dataset.long = "1"; auto.after(tm); }
+    } else if (tm) tm.remove();
     const on = !!state.enabled[pid];
     auto.className = "ta-pill" + (on ? " on" : "");
     auto.textContent = on ? "AI オン" : "AI";
