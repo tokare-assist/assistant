@@ -87,7 +87,7 @@
   // ---------- 見た目 ----------
   const css = document.createElement("style");
   css.textContent = `
-    .ta-pill{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:10px;line-height:16px;
+    .ta-pill{position:relative;touch-action:manipulation;display:inline-block;margin-left:6px;padding:1px 7px;border-radius:10px;font-size:10px;line-height:16px;
       border:1px solid ${GOLD};color:${GOLD};background:transparent;vertical-align:middle;cursor:pointer}
     .ta-pill.on{background:${GOLD};color:#fff}
     .ta-timer{display:inline-block;margin-left:6px;padding:0 6px;border-radius:10px;font-size:10px;line-height:16px;vertical-align:middle;
@@ -99,7 +99,9 @@
       background:#fffaf1;border-bottom:1px solid #e6dcc8;font-size:11px;color:#888}
     #ta-top button{flex:0 0 auto;border:1px solid ${GOLD};background:#fff;color:${GOLD};border-radius:12px;padding:2px 8px;
       font-size:12px;line-height:18px;white-space:nowrap}
+    .ta-pill::after{content:"";position:absolute;inset:-10px -8px} /* 見た目はそのまま、押せる範囲だけ広く */
     #ta-top .ta-upd{flex:0 0 auto;margin-left:auto;white-space:nowrap}
+    #ta-top .ta-stats{flex:1 1 auto;min-height:40px;font-size:14px;font-weight:bold;border-radius:20px;touch-action:manipulation}
     #ta-top button.on{background:${GOLD};color:#fff}
     #ta-top .ta-off{border-color:#ccc;color:#999}
     #ta-drop{position:sticky;z-index:19;background:#fffaf1;border-bottom:1px solid #e6dcc8;box-shadow:0 4px 10px rgba(0,0,0,.08);
@@ -160,6 +162,25 @@
       api("/assist/update", {}).then(() => { u.approved = true; updateBanner(); }).catch(() => { e.target.textContent = "もう一度"; });
     };
   }
+  // ---------- タップを確実に拾う ----------
+  // 東カレの一覧・トーク画面はスクロールの部品(iScroll)が指の動きを先に取ってしまい、ふつうの click が届かないことがある
+  // (「何回押しても反応しない」の原因)。ボタンで指が触れたらスクロールの部品に渡さず、指を離した瞬間に1回だけ動かす
+  function onTap(el, fn) {
+    let sx = 0, sy = 0, st = 0, last = 0;
+    el.addEventListener("touchstart", (e) => { e.stopPropagation(); const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+    el.addEventListener("touchend", (e) => {
+      const t = e.changedTouches[0];
+      if (e.touches.length || Math.hypot(t.clientX - sx, t.clientY - sy) > 12 || Date.now() - st > 800) return; // スクロールや長押しは無視
+      e.preventDefault(); e.stopPropagation();
+      last = Date.now(); fn(e);
+    }, { passive: false });
+    el.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (Date.now() - last < 800) return; // 指で押した直後に届く click は二重にしない
+      fn(e);
+    }, true);
+  }
+
   loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); appoBanner(); });
 
   // ---------- アポが決まったお知らせ(1件につき1回だけ) ----------
@@ -374,15 +395,14 @@
         pill.textContent = on ? "AI オン" : "AI";
       };
       paint();
-      pill.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+      onTap(pill, () => {
+        if (pill.textContent === "…") return; // 切り替え中は二重に押さない
         pill.textContent = "…";
         api("/assist/toggle", { pid }).then((r) => {
           state.enabled[pid] = r.on;
           paint();
         }).catch(() => paint());
-      }, true);
+      });
       span.after(pill);
       if (state.auto && state.auto[pid]) {
         const tm = document.createElement("span");
@@ -452,9 +472,7 @@
     bar.innerHTML = `<button class="ta-stats">⚙️ アシスタント(設定・記録・成績)</button><span class="ta-upd"></span>`
       + `<button class="ta-autolog" hidden></button><button class="ta-know" hidden></button>`
       + `<button class="ta-cal" hidden></button><button class="ta-off" hidden></button>`;
-    bar.querySelector(".ta-stats").addEventListener("click", () => {
-      location.href = WORKER + "/assist/stats?t=" + TOKEN;
-    });
+    onTap(bar.querySelector(".ta-stats"), () => { location.href = WORKER + "/assist/stats?t=" + TOKEN; });
     bar.querySelector(".ta-upd").textContent = state.updated ? "更新 " + state.updated.split(" ").pop() : "";
     bar.querySelector(".ta-autolog").addEventListener("click", () => {
       location.href = WORKER + "/assist/autolog?t=" + TOKEN;

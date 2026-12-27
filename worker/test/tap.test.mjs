@@ -1,0 +1,39 @@
+// 一覧の「⚙️ アシスタント」ボタンや AI のスイッチ: スクロールの部品に指を取られず、1回押せば1回だけ動く
+import test from "node:test";
+import assert from "node:assert/strict";
+import src from "../src/toukare-assist.user.js";
+
+const body = src.match(/function onTap\(el, fn\) \{[\s\S]*?\n  \}\n/)[0];
+const onTap = new Function(body + "; return onTap;")();
+function setup() {
+  const h = {}; let n = 0;
+  const el = { addEventListener: (k, f) => (h[k] = f) };
+  onTap(el, () => n++);
+  const ev = (x, y, extra = {}) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }], stopped: 0, prevented: 0,
+    preventDefault() { this.prevented++; }, stopPropagation() { this.stopped++; }, ...extra });
+  return { h, ev, count: () => n };
+}
+
+test("指が触れた時点でスクロールの部品に渡さない(これが反応しなかった原因)", () => {
+  const { h, ev } = setup();
+  const s = ev(5, 5); h.touchstart(s);
+  assert.equal(s.stopped, 1);
+});
+
+test("1回のタップで1回だけ動く(あとから届く click で二重にならない)", () => {
+  const { h, ev, count } = setup();
+  h.touchstart(ev(5, 5)); h.touchend(ev(6, 5, { touches: [] })); h.click(ev(6, 5));
+  assert.equal(count(), 1);
+});
+
+test("スクロールしようとして指を動かしたときは動かない", () => {
+  const { h, ev, count } = setup();
+  h.touchstart(ev(5, 5)); h.touchend(ev(5, 60, { touches: [] }));
+  assert.equal(count(), 0);
+});
+
+test("パソコンのクリックでも動く", () => {
+  const { h, ev, count } = setup();
+  h.click(ev(0, 0));
+  assert.equal(count(), 1);
+});
