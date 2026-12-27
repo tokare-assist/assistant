@@ -177,6 +177,12 @@ export async function assistApi(req, env, url) {
     return json({ texts: (await getJSON(env, "nudge_texts", null)) || [] });
   }
   // LINE の友だち追加リンク(任意)。LINE交換に応じてもらえたときに送る
+  if (url.pathname === "/assist/appo_area" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const v = String(b.area || "").trim().slice(0, 60);
+    if (v) await env.KV.put("appo_area", v); else await env.KV.delete("appo_area");
+    return json({ area: v });
+  }
   if (url.pathname === "/assist/line_link") {
     if (req.method === "POST") {
       const { link } = await req.json();
@@ -543,6 +549,15 @@ async function loginWait(env) {
 export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。\n語尾をくり返さない: 自分の直近のメッセージや、連投の中で同じ語尾・同じ言い回し(例:「〜とかどうですか？」を何度も)を続けない。「〜はどうですか？」「〜とかどうかな？」「〜からとか！」「〜も良さそう！」「〜いけたりしますか？」のように毎回変える。機械っぽさが一番出るところなので必ず守る。";
 
 // LINE 交換のタイミング(早すぎると「誰だっけ」になり、遅すぎると当日の連絡が不便)
+// アポに向けてギアを上げる(ただし流れは自然に)
+export const APPO_RULE = "アポに向かう: 目的はデートの約束を取ること。だらだら雑談を続けない。\n"
+  + "誘うきっかけ(食べ物・カフェ・お酒・お店・休日の過ごし方・相手が「行ってみたい」と言った話・好意的な反応)が出たら、その返信で自然に誘う。例: カフェの話なら「〇〇(アポのエリア)にいいカフェあるんで今度行きましょう」。話の流れを切って唐突に誘ったり、急に距離を詰めたり、性的なことを匂わせたりはしない。今の話題から一歩進めるだけにする。\n"
+  + "お店と場所はこちらが決めて連れていく。相手におすすめの店やエリアを聞かない、相手にお店を決めさせない、相手の家の近くのお店を聞き出さない。\n"
+  + "返信は基本1通(多くても2通)。相手が何通か送ってきても全部の話題に答えなくてよい。アポにつながる話題だけ拾って短く返す。\n"
+  + "相手が乗り気でない・断られたときは押し付けず、軽く受け流して日を改める。";
+export const areaRule = (area) => area
+  ? `アポの場所: 基本は ${area} のエリアに誘う(文脈に合わせて呼び方を使い分ける)。相手の住まいから遠すぎる、または相手がほかの場所に強いこだわりがある場合だけ、例外として相手に寄せてよい。`
+  : "アポの場所: 自分の行きつけのエリアに誘う(相手に決めさせない)。";
 export const LINE_RULE = "LINE交換: 会う日時とお店(場所)が決まるまでは自分から言い出さない。決まったら、次の返信で一度だけ「当日連絡とりやすいようにLINE交換しませんか？」と軽く提案する。相手から聞かれたら、いつでも応じる。\n集合時間: 時間を提案するときは30分単位(19:00、19:30 など)にする。本人のナレッジや数字に「提案した集合時間」の傾向があれば、その時間帯を優先して提案する。";
 // 会う段取りの質問(日時・お店・待ち合わせ)
 export const SCHED = /何時|何日|いつ|空いて|あいて|日程|候補|お店|どこで|どこに|どこか|待ち合わせ|予約|集合|曜日|時から|時間/;
@@ -689,11 +704,12 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
   ];
   const useModel = model || (await pickModel(env, !!auto));
   const link = (await env.KV.get("line_link")) || "";
+  const area = ((await env.KV.get("appo_area")) || env.APPO_AREA || "").trim();
   const lineLink = link ? `\n相手がLINE交換に応じたら、この友だち追加リンクを送る: ${link}(最初に「東カレの〇〇です」と送ってね、と一言添える)` : "\n相手がLINE交換に応じたら、自分のLINEのIDやリンクは書かず「IDかQR送ってもらえますか？」と聞く。";
   const call = async (withPhoto) => {
     const content = [];
     if (withPhoto && photo) content.push({ type: "image", source: { type: "url", url: photo } });
-    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n" + LINE_RULE + lineLink + "\n答えは必ず submit_drafts ツールで返してください。" });
+    content.push({ type: "text", text: text + "\n\n" + TONE_RULE + "\n" + APPO_RULE + "\n" + areaRule(area) + "\n" + LINE_RULE + lineLink + "\n答えは必ず submit_drafts ツールで返してください。" });
     return fetch("https://api.anthropic.com/v1/messages", {
       signal: AbortSignal.timeout(25000), // 固まったら25秒で打ち切って「もう一度」を出す
       method: "POST",

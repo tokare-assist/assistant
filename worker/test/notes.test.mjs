@@ -63,3 +63,20 @@ test("今すぐ送る: AIオフの相手・相手の番でないときは送ら�
   assert.equal((await sendNow(env, 1)).ok, false);
   assert.equal(srv.log.posted.length, 0);
 });
+
+test("返信案の指示に、自然に誘う・店はこちらが決める・アポのエリアが入る", async () => {
+  const { env, prompts } = setup({ 1: { name: "A", messages: [msg("me", "休日は何してますか？", 2 * H), msg("them", "カフェ巡りが好きです", 5 * MIN)] } });
+  env.APPO_AREA = "表参道・渋谷・青山";
+  await precompute(env);
+  const p = prompts.find((b) => b.includes("submit_drafts"));
+  assert.ok(p.includes("相手にお店を決めさせない"));
+  assert.ok(p.includes("唐突に誘ったり"));
+  assert.ok(p.includes("表参道・渋谷・青山"));
+  env.store.set("appo_area", "恵比寿");
+  env.store.delete("draft_cache:1");
+  prompts.length = 0;
+  const { makeDrafts } = await import("../src/assist.js");
+  await makeDrafts(env, { pid: 1, partner: { name: "A" }, messages: chats1(), fresh: true });
+  assert.ok(prompts.some((b) => b.includes("恵比寿")), "⚙️ の設定が優先");
+});
+function chats1() { return [{ from: "me", text: "休日は何してますか？", at: NOW - 2 * H }, { from: "them", text: "カフェ巡りが好きです", at: NOW - 5 * MIN }]; }
