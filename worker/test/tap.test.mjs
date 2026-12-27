@@ -48,3 +48,15 @@ test("ツールの部品の上で指が触れたら、スクロールの部品�
   guard(mk(true)); guard(mk(false));
   assert.equal(stopped, 1, "ツールの部品のときだけ止める");
 });
+
+test("付箋に気づけるように: 相手の最新メッセージ横の「📝 AIに指示」と最初の案内がある", () => {
+  assert.ok(src.includes('b.textContent = "📝 AIに指示"'));
+  assert.ok(/ta_note_coach[\s\S]*coachN < 3/.test(src), "案内は最初の3回だけ");
+  assert.ok(src.includes("ta-notehint"), "付箋を貼ったメッセージには出さない処理がある");
+});
+
+test("探す画面に「💬 メッセージへ」ボタン(自動いいねの下)", () => {
+  assert.ok(src.includes('msgFab.href = "/friend/index"'));
+  assert.ok(/#ta-lk\.withmsg\{bottom:124px\}/.test(src), "自動いいねを上にずらして、その下に置く");
+  assert.ok(/if \(modeKey === "search"\) \{\s*msgFab/.test(src), "探す画面だけ");
+});

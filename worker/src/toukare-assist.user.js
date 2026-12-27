@@ -567,6 +567,9 @@
     st.textContent = `
       #ta-lk{position:fixed;right:12px;bottom:72px;z-index:60;border:none;border-radius:22px;background:${GOLD};color:#fff;
         font-size:14px;padding:10px 14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+      #ta-lk.withmsg{bottom:124px}
+      #ta-msgfab{position:fixed;right:12px;bottom:72px;z-index:60;border:1px solid ${GOLD};border-radius:22px;background:#fff;color:${GOLD};
+        font-size:14px;font-weight:bold;padding:10px 14px;min-height:44px;box-shadow:0 2px 8px rgba(0,0,0,.25);text-decoration:none;touch-action:manipulation}
       #ta-lks{display:none;position:fixed;left:0;right:0;bottom:0;z-index:61;background:#fffaf1;border-top:1px solid #e6dcc8;
         box-shadow:0 -2px 10px rgba(0,0,0,.12);font-size:14px;color:#333;border-radius:14px 14px 0 0;flex-direction:column;max-height:46vh}
       #ta-lks.open{display:flex}
@@ -658,6 +661,16 @@
     run.id = "ta-lkr";
     run.innerHTML = `<div class="bar"><div id="ta-lkt">準備中…</div><div class="meter"><i id="ta-lkm"></i></div><div class="msg" id="ta-lkx"></div></div><button id="ta-lks2">停止</button>`;
     document.body.append(fab, sheet, run);
+    // 探す画面: 自動いいねの下に「メッセージ一覧へ」を一発で
+    let msgFab = null;
+    if (modeKey === "search") {
+      msgFab = document.createElement("a");
+      msgFab.id = "ta-msgfab";
+      msgFab.href = "/friend/index";
+      msgFab.textContent = "💬 メッセージへ";
+      fab.classList.add("withmsg");
+      document.body.appendChild(msgFab);
+    }
     const $ = (id) => document.getElementById(id);
     $("ta-lkn").value = cfg.count;
     $("ta-lkp").checked = cfg.noPay;
@@ -857,6 +870,7 @@
     async function start() {
       stop = false;
       fab.style.display = "none";
+      if (msgFab) msgFab.style.display = "none";
       run.classList.add("open");
       try { wake = navigator.wakeLock ? await navigator.wakeLock.request("screen") : null; } catch (e) { wake = null; }
       let liked = 0, skipped = 0, errors = 0, page = 1, sentMsg = 0, msgOk = true;
@@ -1041,6 +1055,7 @@
       $("ta-lks2").onclick = () => {
         run.classList.remove("open");
         fab.style.display = "";
+        if (msgFab) msgFab.style.display = "";
         $("ta-lks2").textContent = "停止";
         $("ta-lks2").onclick = stopNow;
       };
@@ -1253,7 +1268,7 @@
       if (!text) { ta.focus(); return; }
       box.querySelector(".ok").disabled = true;
       api("/assist/notes", { pid, mid: li ? li.id.replace("message_", "") : "", quote: q, text })
-        .then((r) => { notes = r.notes || []; paintNotes(); box.remove(); })
+        .then((r) => { notes = r.notes || []; paintNotes(); paintNoteHint(); box.remove(); document.getElementById("ta-coach")?.remove(); try { localStorage.setItem("ta_note_coach", "9"); } catch (e) {} })
         .catch((e) => { box.querySelector(".ok").disabled = false; alert(e.message || "貼れませんでした"); });
     });
   }
@@ -1291,7 +1306,46 @@
   });
   loadState().then(paintNow);
   setInterval(() => loadState().then(paintNow), 60000);
-  api("/assist/notes?pid=" + pid).then((r) => { notes = r.notes || []; paintNotes(); }).catch(() => {});
+  // 気づいてもらう工夫: (1) 相手の最新メッセージの横に小さな「📝」 (2) 最初の数回だけ吹き出しで案内
+  const nst2 = document.createElement("style");
+  nst2.textContent = `
+    .ta-notehint{display:inline-flex;align-items:center;gap:2px;margin:2px 0 0 6px;padding:2px 8px;min-height:26px;border:1px dashed #c9b440;border-radius:13px;
+      background:#fffbe0;color:#8a7a2a;font-size:11px;vertical-align:middle;touch-action:manipulation}
+    #ta-coach{position:fixed;right:8px;bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:49;max-width:250px;background:#3d3510;color:#fff;
+      border-radius:12px;padding:10px 32px 10px 12px;font-size:13px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+    #ta-coach::after{content:"";position:absolute;right:34px;bottom:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#3d3510}
+    #ta-coach button{position:absolute;right:4px;top:4px;border:0;background:none;color:#fff;font-size:18px;min-width:28px;min-height:28px}
+    #ta-chatbar .ta-addnote.pulse{animation:taPulse 1.4s ease-in-out 4}
+    @keyframes taPulse{0%,100%{box-shadow:0 2px 8px rgba(0,0,0,.2)}50%{box-shadow:0 0 0 6px rgba(226,201,60,.55)}}
+    @media (prefers-reduced-motion:reduce){#ta-chatbar .ta-addnote.pulse{animation:none}}`;
+  document.head.appendChild(nst2);
+  function paintNoteHint() {
+    document.querySelectorAll(".ta-notehint").forEach((x) => x.remove());
+    const li = lastHerLi();
+    const body = li && li.querySelector('div[style*="word-break"]');
+    if (!body || notes.some((n) => li.id === "message_" + n.mid)) return;
+    const b = document.createElement("button");
+    b.className = "ta-notehint";
+    b.textContent = "📝 AIに指示";
+    b.setAttribute("aria-label", "このメッセージに付箋を貼ってAIに指示する");
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); editNote(li); });
+    body.after(b);
+  }
+  let coachN = 0; try { coachN = +localStorage.getItem("ta_note_coach") || 0; } catch (e) {}
+  if (coachN < 3 && document.querySelector("#messages > li[id^='message_']")) {
+    try { localStorage.setItem("ta_note_coach", String(coachN + 1)); } catch (e) {}
+    const c = document.createElement("div");
+    c.id = "ta-coach";
+    c.innerHTML = "<b>📝 付箋でAIに指示できます</b><br>メッセージを長押しか「📝 AIに指示」で、「ここで誘って」「お店はこっちで決めて」などを貼ると、AI が次の返信から従います<button aria-label=\"閉じる\">×</button>";
+    const close = () => { c.remove(); try { localStorage.setItem("ta_note_coach", "9"); } catch (e) {} };
+    c.querySelector("button").addEventListener("click", close);
+    document.body.appendChild(c);
+    cbar.querySelector(".ta-addnote").classList.add("pulse");
+    setTimeout(() => c.remove(), 12000);
+  }
+  new MutationObserver(() => { if (!document.querySelector(".ta-notehint")) paintNoteHint(); })
+    .observe(document.getElementById("messages") || document.body, { childList: true });
+  api("/assist/notes?pid=" + pid).then((r) => { notes = r.notes || []; paintNotes(); paintNoteHint(); }).catch(() => paintNoteHint());
   // 開いたトークの最後のメッセージを「本人が見た」として覚えておく(裏の処理が既読をつけないように)
   setTimeout(() => {
     const real = readMessages().filter((m) => m.from !== "system");
