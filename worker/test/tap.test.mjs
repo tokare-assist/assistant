@@ -66,3 +66,9 @@ test("付箋はふだん1行のタブだけ・押すと開く(相手の最新メ
   assert.ok(src.includes(".ta-sticky.open .full{display:block}"), "押すと開く");
   assert.ok(src.includes("sc.scrollTo(0, sc.maxScrollY, 0)"), "一番下を見ていたら一番下に戻す");
 });
+
+test("⚙️ アシスタント: 押した瞬間に「開いています…」・二度押しは無視", () => {
+  assert.ok(src.includes('sb.textContent = "⏳ 開いています…"'));
+  assert.ok(/if \(sb\.dataset\.busy\) return;/.test(src));
+  assert.ok(src.includes('window.addEventListener("pageshow", sbReset)'));
+});

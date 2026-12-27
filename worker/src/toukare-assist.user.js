@@ -511,7 +511,16 @@
     bar.innerHTML = `<button class="ta-stats">⚙️ アシスタント(設定・記録・成績)</button><span class="ta-upd"></span>`
       + `<button class="ta-autolog" hidden></button><button class="ta-know" hidden></button>`
       + `<button class="ta-cal" hidden></button><button class="ta-off" hidden></button>`;
-    onTap(bar.querySelector(".ta-stats"), () => { location.href = WORKER + "/assist/stats?t=" + TOKEN; });
+    // 押した瞬間に「開いています…」と見せる(反応がないと思って何度も押さないように)。二度押しは無視
+    const sb = bar.querySelector(".ta-stats");
+    const sbReset = () => { delete sb.dataset.busy; sb.style.opacity = ""; sb.textContent = "⚙️ アシスタント(設定・記録・成績)"; };
+    onTap(sb, () => {
+      if (sb.dataset.busy) return;
+      sb.dataset.busy = "1"; sb.style.opacity = ".7"; sb.textContent = "⏳ 開いています…";
+      location.href = WORKER + "/assist/stats?t=" + TOKEN;
+      setTimeout(sbReset, 10000); // 開けなかったときは押し直せるように戻す
+    });
+    window.addEventListener("pageshow", sbReset); // 戻るボタンで戻ってきたとき
     bar.querySelector(".ta-upd").textContent = state.updated ? "更新 " + state.updated.split(" ").pop() : "";
     bar.querySelector(".ta-autolog").addEventListener("click", () => {
       location.href = WORKER + "/assist/autolog?t=" + TOKEN;

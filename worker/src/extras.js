@@ -300,25 +300,26 @@ export async function trackMatches(env, chats) {
 }
 
 // ---------- 成績ページ ----------
+// 30日分を1つずつ順番に読むと、空の日の読み込み待ちが積み重なって7秒以上かかっていた(「押しても開かない」の原因)。
+// まとめて同時に読み、もう変わらない過去の日は1時間キャッシュする
 async function lastDays(env, n) {
-  const out = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(jst().getTime() - i * 86400 * 1000).toISOString().slice(0, 10);
-    out.push({ day: d, ...((await getJSON(env, `stats:${d}`, {})) || {}) });
-  }
-  return out;
+  const today = jst().toISOString().slice(0, 10);
+  const days = [...Array(n)].map((_, k) => new Date(jst().getTime() - (n - 1 - k) * 86400 * 1000).toISOString().slice(0, 10));
+  const vals = await Promise.all(days.map((d) => env.KV.get(`stats:${d}`, d === today ? undefined : { cacheTtl: 3600 }).catch(() => null)));
+  return days.map((d, k) => ({ day: d, ...(vals[k] ? JSON.parse(vals[k]) : {}) }));
 }
 
 const likesOf = (s) => (s.like_search || 0) + (s.like_thanks || 0) + (s.like_foot || 0) + (s.like_cloud || 0);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
 
 export async function statsPage(env, url) {
-  const days = await lastDays(env, 30);
+  const [days, funnel0, cloud0, mode0, pai0, opener0, nudges0, line0, area0] = await Promise.all([lastDays(env, 30), getJSON(env, "funnel", null), getCloud(env),
+    env.KV.get("model_mode"), getJSON(env, "profile_ai", null), env.KV.get("opener_text"), getJSON(env, "nudge_texts", null), env.KV.get("line_link"), env.KV.get("appo_area")]);
   const sum = (arr, f) => arr.reduce((a, s) => a + f(s), 0);
   const d7 = days.slice(-7);
   const t = days[days.length - 1];
-  const funnel = (await getJSON(env, "funnel", null)) || null;
-  const cloud = await getCloud(env);
+  const funnel = funnel0 || null;
+  const cloud = cloud0;
   const like7 = sum(d7, likesOf), match7 = sum(d7, (s) => s.match || 0);
   const skip7 = sum(d7, (s) => (s.skip_search || 0) + (s.skip_thanks || 0) + (s.skip_foot || 0) + (s.skip_cloud || 0));
   const max = Math.max(1, ...days.slice(-14).map(likesOf));
@@ -344,7 +345,7 @@ export async function statsPage(env, url) {
   const monthU = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s.cost_u || 0);
   const dayN = Number(t.day.slice(8)) || 1;
   const lastDay = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
-  const mode = (await env.KV.get("model_mode")) || "balance";
+  const mode = mode0 || "balance";
   const tok = esc(url.searchParams.get("t") || "");
   const COLORS = { draft: "#B08D57", auto: "#6d8fb3", nudge: "#c47a8a", opener: "#7fa77a", fit: "#9a86c2", persona: "#d0b26a" };
   const kindU = Object.keys(COST_KINDS).map((k) => [k, sum(days.filter((s) => s.day.startsWith(ym)), (s) => s[`cost_${k}`] || 0)]);
@@ -358,11 +359,11 @@ export async function statsPage(env, url) {
     <div style="width:96px;height:96px;flex:none;border-radius:50%;background:conic-gradient(${stops})"></div>
     <div style="font-size:12px;line-height:1.7">${kindU.filter(([, u]) => u > 0).sort((a, b) => b[1] - a[1]).map(([k, u]) =>
       `<div><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COLORS[k]};margin-right:5px"></span>${COST_KINDS[k]} ${Math.round((u / totalK) * 100)}%</div>`).join("")}</div></div>` : "";
-  const pai = (await getJSON(env, "profile_ai", null)) || null;
-  const opener = (await env.KV.get("opener_text")) || "";
-  const nudges = (await getJSON(env, "nudge_texts", null)) || [];
-  const lineLink = (await env.KV.get("line_link")) || "";
-  const appoArea = (await env.KV.get("appo_area")) || env.APPO_AREA || "";
+  const pai = pai0 || null;
+  const opener = opener0 || "";
+  const nudges = nudges0 || [];
+  const lineLink = line0 || "";
+  const appoArea = area0 || env.APPO_AREA || "";
   const autoCard = `<div class="card"><h2>🤖 自動返信の設定 <span class="s">${pai && pai.ok ? "オン" : "オフ"}</span></h2>
     <p style="font-size:13px;margin:0 0 8px">${pai && pai.ok
       ? "AIオンの人に、返信・追いメッセージを自動で送ります。"
