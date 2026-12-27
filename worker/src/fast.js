@@ -1,7 +1,7 @@
 // GitHub Actions を使わずに Worker だけで済ませる速い処理。
 // うまくいかなかったとき(ログイン切れなど)は false を返し、呼び出し側が GitHub Actions に任せる。
 import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk, sameLast } from "./toukare.js";
-import { makeDrafts, cachedDrafts, makeNudge, SCHED, APPO_HINT, detectAppo, noLaugh } from "./assist.js";
+import { makeDrafts, cachedDrafts, makeNudge, SCHED, APPO_HINT, detectAppo } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
 import { trackMatches, bump as bumpStats } from "./extras.js";
 import { logAuto } from "./autolog.js";
@@ -36,7 +36,6 @@ export async function refreshList(env) {
 
 // 送信: 1通ずつ直接投稿(数秒)。失敗したら false
 export async function fastSend(env, pid, parts, { learn = true } = {}) {
-  if (!learn) parts = parts.map(noLaugh).filter(Boolean); // 自動で送る文に「(笑)」は付けない
   for (let i = 0; i < parts.length; i++) {
     if (i) await new Promise((r) => setTimeout(r, 1500));
     if (!(await sendMessage(env, pid, parts[i]))) return i === 0 ? false : "partial";

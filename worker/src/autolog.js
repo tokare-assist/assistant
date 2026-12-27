@@ -169,7 +169,7 @@ export async function noteToRule(env, text, quote = "") {
       system: "マッチングアプリの返信アシスタントに、本人がトークのメッセージへ付箋で指示を書きました。"
         + "その指示が、この相手だけの軌道修正(例: 「ここで誘うべし」「この子は代々木上原住み」「この話題は広げて」)か、"
         + "どの相手にも効かせたいダメ出し・方針(例: 「このメッセージはないわ」「(笑)とか絶対いらん」「相手に店を決めさせるな」「こういう言い回しはやめて」)かを判断します。"
-        + "全体に効かせたいものなら general=true にし、次から同じ失敗をしないための短いルール(1文・40字以内・「〜する」「〜しない」の形)と入れる項目を返す。迷ったら false。"
+        + "ルールは本人の意図より広げない(例: 変な場面の「(笑)」へのダメ出しなら「(笑)を使わない」ではなく「確認や誘いの文に(笑)を付けない」)。全体に効かせたいものなら general=true にし、次から同じ失敗をしないための短いルール(1文・40字以内・「〜する」「〜しない」の形)と入れる項目を返す。迷ったら false。"
         + "答えは必ず submit_rule ツールで返す。",
       tools: [{ name: "submit_rule", description: "判定を提出する", input_schema: { type: "object", properties: {
         general: { type: "boolean" }, section: { type: "string", enum: SECTIONS.map(([k]) => k) }, rule: { type: "string" } }, required: ["general"] } }],

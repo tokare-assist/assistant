@@ -81,10 +81,10 @@ test("返信案の指示に、自然に誘う・店はこちらが決める・�
 });
 function chats1() { return [{ from: "me", text: "休日は何してますか？", at: NOW - 2 * H }, { from: "them", text: "カフェ巡りが好きです", at: NOW - 5 * MIN }]; }
 
-test("「(笑)」は返信案からも自動送信からも消える", async () => {
-  const { parseDrafts, noLaugh } = await import("../src/assist.js");
-  assert.deepEqual(parseDrafts({ drafts: [["表参道駅集合で大丈夫ですか？(笑)", "楽しみです（笑）"]] }), [["表参道駅集合で大丈夫ですか？", "楽しみです"]]);
-  assert.equal(noLaugh("笑顔が素敵"), "笑顔が素敵", "笑の字そのものは残す");
+test("「(笑)」は使ってよいが、日時・集合場所の確認などには付けないよう指示する(消しはしない)", async () => {
+  const { parseDrafts, TONE_RULE } = await import("../src/assist.js");
+  assert.deepEqual(parseDrafts({ drafts: [["それはずるい(笑)"]] }), [["それはずるい(笑)"]]);
+  assert.ok(TONE_RULE.includes("冗談やおどけでない文") && TONE_RULE.includes("表参道駅集合で大丈夫ですか？(笑)"));
 });
 
 test("全体に効かせたそうな付箋はナレッジにも足す・その子だけの付箋は足さない", async () => {
