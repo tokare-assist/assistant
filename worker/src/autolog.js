@@ -155,3 +155,38 @@ export async function backfillAutoLog(env, since) {
   if (clean.length !== samples.length) await env.KV.put("style_samples", JSON.stringify(clean));
   return add.length;
 }
+
+// 付箋 → (全体に効かせたそうなら)ナレッジのルール。その子だけの話なら null
+export async function noteToRule(env, text, quote = "") {
+  if (!env.ANTHROPIC_API_KEY || !String(text || "").trim()) return null;
+  const keys = SECTIONS.map(([k, t]) => `${k}: ${t}`).join("\n");
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(15000),
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-haiku-5-5", max_tokens: 300,
+      system: "マッチングアプリの返信アシスタントに、本人がトークのメッセージへ付箋で指示を書きました。"
+        + "その指示が、この相手だけの軌道修正(例: 「ここで誘うべし」「この子は代々木上原住み」「この話題は広げて」)か、"
+        + "どの相手にも効かせたいダメ出し・方針(例: 「このメッセージはないわ」「(笑)とか絶対いらん」「相手に店を決めさせるな」「こういう言い回しはやめて」)かを判断します。"
+        + "全体に効かせたいものなら general=true にし、次から同じ失敗をしないための短いルール(1文・40字以内・「〜する」「〜しない」の形)と入れる項目を返す。迷ったら false。"
+        + "答えは必ず submit_rule ツールで返す。",
+      tools: [{ name: "submit_rule", description: "判定を提出する", input_schema: { type: "object", properties: {
+        general: { type: "boolean" }, section: { type: "string", enum: SECTIONS.map(([k]) => k) }, rule: { type: "string" } }, required: ["general"] } }],
+      tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: `# 項目\n${keys}\n\n# 付箋を貼ったメッセージ\n${quote || "(なし)"}\n\n# 付箋の指示\n${text}` }],
+    }),
+  });
+  if (!r.ok) return null;
+  const data = await r.json();
+  await recordCost(env, "haiku", data.usage, "draft").catch(() => {});
+  const use = (data.content || []).find((b) => b.type === "tool_use");
+  const inp = use && use.input;
+  if (!inp || inp.general !== true || !inp.rule) return null;
+  const rule = String(inp.rule).slice(0, 120);
+  const section = SECTIONS.some(([k]) => k === inp.section) ? inp.section : "ng";
+  const k = await getKnowledge(env);
+  k.sections[section] = [...(k.sections[section] || []), { text: rule, src: "me" }].slice(-40);
+  await env.KV.put("knowledge", JSON.stringify(k));
+  return { rule, section };
+}

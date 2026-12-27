@@ -1244,7 +1244,7 @@
       const st = document.createElement("li");
       const mine = li && (li.getAttribute("style") || "").replace(/\s/g, "").includes("text-align:right");
       st.className = "ta-sticky" + (li && !mine ? " them" : "");
-      st.innerHTML = `<b>📝 付箋(AI への指示)</b>${esc(n.text)}<button aria-label="付箋をはがす">×</button>`;
+      st.innerHTML = `<b>📝 付箋(AI への指示)</b>${esc(n.text)}${n.global ? `<span style="display:block;margin-top:4px;font-size:11px;color:#6b5f20">🌐 全員に効くようナレッジにも追加: ${esc(n.rule || "")}</span>` : ""}<button aria-label="付箋をはがす">×</button>`;
       st.querySelector("button").addEventListener("click", () => {
         api("/assist/notes", { pid, del: n.id }).then((r) => { notes = r.notes || []; paintNotes(); }).catch(() => {});
       });
@@ -1257,7 +1257,7 @@
     const q = liText(li).slice(0, 60);
     const box = document.createElement("div");
     box.id = "ta-noteedit";
-    box.innerHTML = `<div style="font-size:13px;color:#6b5f20;margin-bottom:6px">📝 ${q ? `「${esc(q)}${liText(li).length > 60 ? "…" : ""}」に付箋を貼る` : "付箋を貼る"}<br><span style="font-size:11px">この子とのやり取りだけに効きます。AI は次の返信からこの指示に従います</span></div>`
+    box.innerHTML = `<div style="font-size:13px;color:#6b5f20;margin-bottom:6px">📝 ${q ? `「${esc(q)}${liText(li).length > 60 ? "…" : ""}」に付箋を貼る` : "付箋を貼る"}<br><span style="font-size:11px">AI は次の返信からこの指示に従います。「この言い回しはないわ」のような全体へのダメ出しは、ナレッジにも足して全員に効かせます</span></div>`
       + `<textarea placeholder="例: ここで誘うべし / 場所は新宿じゃなくて自分の最寄りの代々木上原で"></textarea><div class="row"><button class="cancel">やめる</button><button class="ok">貼る</button></div>`;
     document.body.appendChild(box);
     const ta = box.querySelector("textarea");

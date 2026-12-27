@@ -80,3 +80,23 @@ test("返信案の指示に、自然に誘う・店はこちらが決める・�
   assert.ok(prompts.some((b) => b.includes("恵比寿")), "⚙️ の設定が優先");
 });
 function chats1() { return [{ from: "me", text: "休日は何してますか？", at: NOW - 2 * H }, { from: "them", text: "カフェ巡りが好きです", at: NOW - 5 * MIN }]; }
+
+test("「(笑)」は返信案からも自動送信からも消える", async () => {
+  const { parseDrafts, noLaugh } = await import("../src/assist.js");
+  assert.deepEqual(parseDrafts({ drafts: [["表参道駅集合で大丈夫ですか？(笑)", "楽しみです（笑）"]] }), [["表参道駅集合で大丈夫ですか？", "楽しみです"]]);
+  assert.equal(noLaugh("笑顔が素敵"), "笑顔が素敵", "笑の字そのものは残す");
+});
+
+test("全体に効かせたそうな付箋はナレッジにも足す・その子だけの付箋は足さない", async () => {
+  const { noteToRule } = await import("../src/autolog.js");
+  const env = makeEnv({ ANTHROPIC_API_KEY: "x" });
+  env.ANTHROPIC_API_KEY = "x";
+  let general = true;
+  globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: "tool_use", input: general ? { general: true, section: "ng", rule: "「(笑)」は使わない" } : { general: false } }], usage: { input_tokens: 10, output_tokens: 5 } }), { status: 200 });
+  const g = await noteToRule(env, "(笑)とか絶対いらん", "表参道駅集合で大丈夫ですか？(笑)");
+  assert.deepEqual(g, { rule: "「(笑)」は使わない", section: "ng" });
+  assert.equal(kv(env, "knowledge").sections.ng[0].text, "「(笑)」は使わない");
+  general = false;
+  assert.equal(await noteToRule(env, "ここで誘うべし", "カフェ好きです"), null);
+  assert.equal(kv(env, "knowledge").sections.ng.length, 1);
+});

@@ -241,7 +241,12 @@ export async function assistApi(req, env, url) {
       else {
         const text = String(b.text || "").trim().slice(0, 300);
         if (!text) return json({ error: "空です" }, 400);
-        list.push({ id: crypto.randomUUID().slice(0, 8), mid: String(b.mid || ""), quote: String(b.quote || "").slice(0, 80), text, at: Date.now() });
+        const n = { id: crypto.randomUUID().slice(0, 8), mid: String(b.mid || ""), quote: String(b.quote || "").slice(0, 80), text, at: Date.now() };
+        // 「このメッセージはないわ」「〜は絶対やめて」のように全体に効かせたそうな付箋は、ナレッジにも足す
+        const { noteToRule } = await import("./autolog.js");
+        const g = await noteToRule(env, text, n.quote).catch(() => null);
+        if (g) { n.global = true; n.rule = g.rule; n.section = g.section; }
+        list.push(n);
         list = list.slice(-20);
       }
       await env.KV.put(`notes:${id}`, JSON.stringify(list));
@@ -462,8 +467,10 @@ ${task}`;
 
 // 1案 = 送る順のメッセージの配列(1〜3通)
 // 「｜」で区切って1つの文字列に入れてきた場合も、別々のメッセージに分ける(｜がそのまま送られないように)
+// 「(笑)」は本人の希望で絶対に使わない(念のため送る前に消す)
+export const noLaugh = (x) => String(x).replace(/\s*[(（]\s*笑\s*[)）]/g, "").trim();
 const parts = (d) => (Array.isArray(d) ? d : [d]).filter((x) => typeof x === "string" && x.trim())
-  .flatMap((x) => x.split(/\s*[｜|]\s*/)).map((x) => x.trim()).filter(Boolean).slice(0, 3);
+  .flatMap((x) => x.split(/\s*[｜|]\s*/)).map((x) => noLaugh(x)).filter(Boolean).slice(0, 3);
 
 // 返信案は「道具(tool)」として受け取る = 必ず決まった形の JSON で返ってくる
 export const DRAFT_TOOL = {
@@ -546,7 +553,7 @@ async function loginWait(env) {
   try { const w = JSON.parse(v); return Date.now() - (w.at || 0) < 1800e3 ? w : null; } catch (e) { return null; }
 }
 
-export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。\n語尾をくり返さない: 自分の直近のメッセージや、連投の中で同じ語尾・同じ言い回し(例:「〜とかどうですか？」を何度も)を続けない。「〜はどうですか？」「〜とかどうかな？」「〜からとか！」「〜も良さそう！」「〜いけたりしますか？」のように毎回変える。機械っぽさが一番出るところなので必ず守る。";
+export const TONE_RULE = "敬語とタメ口: 最初は敬語。相手のメッセージがタメ口(「〜だよ」「〜してる？」など語尾が崩れている)になったら、こちらもタメ口に切り替える。相手が敬語のうちは敬語のまま。\n語尾をくり返さない: 自分の直近のメッセージや、連投の中で同じ語尾・同じ言い回し(例:「〜とかどうですか？」を何度も)を続けない。「〜はどうですか？」「〜とかどうかな？」「〜からとか！」「〜も良さそう！」「〜いけたりしますか？」のように毎回変える。機械っぽさが一番出るところなので必ず守る。\n「(笑)」「（笑）」は絶対に使わない。";
 
 // LINE 交換のタイミング(早すぎると「誰だっけ」になり、遅すぎると当日の連絡が不便)
 // アポに向けてギアを上げる(ただし流れは自然に)
