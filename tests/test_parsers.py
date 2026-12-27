@@ -300,3 +300,11 @@ def test_mailer_without_gmail_does_nothing(monkeypatch):
     from bot import mailer
     monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
     assert mailer.send_pending(lambda: (_ for _ in ()).throw(AssertionError("呼ばれない"))) == 0
+
+
+def test_mailer_calendar_link_3h():
+    from bot.mailer import calendar_link
+    from urllib.parse import urlparse, parse_qs
+    q = parse_qs(urlparse(calendar_link({"pid": "1", "name": "A", "start": "2026-12-29T23:00"})).query)
+    assert q["dates"] == ["20261229T230000/20261230T020000"]  # 日をまたいでも3時間
+    assert calendar_link({"name": "A"}) == ""

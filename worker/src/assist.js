@@ -113,7 +113,7 @@ export async function assistApi(req, env, url) {
       fresh: await getJSON(env, "first_ready", []),
       learn: await (await import("./fast.js")).learning(env),
       login: await loginWait(env),
-      appo: ((await getJSON(env, "appo_list", [])) || []).slice(-5).map((x) => ({ pid: x.pid, name: x.name, summary: x.summary, at: x.at })),
+      appo: ((await getJSON(env, "appo_list", [])) || []).slice(-5).map((x) => ({ pid: x.pid, name: x.name, summary: x.summary, at: x.at, cal: calendarLink(x) })),
     });
   }
 
@@ -584,6 +584,17 @@ export async function makeNudge(env, partner, messages, past = []) {
   return drafts[0] || null;
 }
 
+// Googleカレンダーに「アポ」の予定(3時間)を1タップで入れるリンク
+export function calendarLink(a) {
+  const m = String(a.start || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return "";
+  const st = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const f = (t) => new Date(t).toISOString().replace(/[-:]/g, "").slice(0, 15);
+  const q = new URLSearchParams({ action: "TEMPLATE", text: `アポ: ${a.name || ""}さん`, dates: `${f(st)}/${f(st + 3 * 3600e3)}`, ctz: "Asia/Tokyo",
+    details: `${a.summary || ""}\nhttps://tokyo-calendar-date.jp/friend/chat/${a.pid || ""}`, location: a.place || "" });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
 // ---------- アポ(デートの日時)が決まったかを見る ----------
 // 日時の話が出ているトークだけ、安いモデルで「日にちと時間が、お互いに合意して決まったか」を判定する
 export const APPO_HINT = /\d{1,2}[\/月]\d{1,2}|\d{1,2}時|\d{1,2}:\d{2}|曜|今日|明日|明後日|今週|来週|週末|土日|日程|空いて|予定|楽しみ|よろしくお願いします|決まり|了解|OK|おけ/;
@@ -594,6 +605,7 @@ const APPO_TOOL = {
     booked: { type: "boolean", description: "日にちと時間の両方が、自分と相手の双方の合意で決まっていれば true。候補を出しただけ・相手の返事待ち・あいまいなら false" },
     date: { type: "string", description: "決まった日(例: 12/29(火))。わからなければ空" },
     time: { type: "string", description: "集合時間(例: 19:30)。わからなければ空" },
+    start: { type: "string", description: "開始日時を 2026-12-29T19:30 の形で(日本時間)。日にちと時間が決まっていれば必ず入れる" },
     place: { type: "string", description: "場所やお店(例: 渋谷・恵比寿のカフェ)。未定なら空" },
     summary: { type: "string", description: "一行のまとめ(例: 12/29(火)19:30 渋谷で飲み)" },
   }, required: ["booked"] },

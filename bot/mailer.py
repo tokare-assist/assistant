@@ -12,6 +12,22 @@ from email.header import Header
 from bot import state
 
 
+def calendar_link(a):
+    """Googleカレンダーに「アポ」の予定(3時間)を入れるリンク。開始日時がわからなければ空"""
+    import re
+    import datetime as dt
+    from urllib.parse import urlencode
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", a.get("start") or "")
+    if not m:
+        return ""
+    st = dt.datetime(*map(int, m.groups()))
+    f = lambda t: t.strftime("%Y%m%dT%H%M%S")
+    q = {"action": "TEMPLATE", "text": f"アポ: {a.get('name') or ''}さん", "dates": f"{f(st)}/{f(st + dt.timedelta(hours=3))}",
+         "ctz": "Asia/Tokyo", "details": f"{a.get('summary') or ''}\nhttps://tokyo-calendar-date.jp/friend/chat/{a.get('pid') or ''}",
+         "location": a.get("place") or ""}
+    return "https://calendar.google.com/calendar/render?" + urlencode(q)
+
+
 def _body(a):
     lines = [f"{a.get('name') or '相手'}さんとのアポが決まりました。", ""]
     for k, label in (("date", "日にち"), ("time", "時間"), ("place", "場所")):
@@ -19,6 +35,9 @@ def _body(a):
             lines.append(f"{label}: {a[k]}")
     if a.get("summary"):
         lines += ["", a["summary"]]
+    cal = calendar_link(a)
+    if cal:
+        lines += ["", "Googleカレンダーに3時間の予定を入れる(1タップ):", cal]
     if a.get("pid"):
         lines += ["", f"トーク: https://tokyo-calendar-date.jp/friend/chat/{a['pid']}"]
     lines += ["", "— 東カレアシスタント"]

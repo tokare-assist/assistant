@@ -179,3 +179,12 @@ test("まだ候補を出しただけなら、アポにしない", async () => {
   assert.equal((kv(env, "appo_list") || []).length, 0);
   NOW = start;
 });
+
+test("アポのカレンダーリンクは、開始から3時間の予定になる", async () => {
+  const { calendarLink } = await import("../src/assist.js");
+  const u = new URL(calendarLink({ pid: "1", name: "A", start: "2026-12-29T19:30", place: "渋谷", summary: "12/29 19:30 渋谷" }));
+  assert.equal(u.searchParams.get("dates"), "20261229T193000/20261229T223000");
+  assert.equal(u.searchParams.get("ctz"), "Asia/Tokyo");
+  assert.match(u.searchParams.get("text"), /アポ: Aさん/);
+  assert.equal(calendarLink({ name: "A" }), "", "日時がわからなければリンクは出さない");
+});

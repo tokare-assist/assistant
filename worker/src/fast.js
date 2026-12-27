@@ -178,7 +178,7 @@ export async function maybeAppo(env, c, real) {
   if (!APPO_HINT.test(recent)) return;
   const appo = await detectAppo(env, c, real);
   if (!appo) return;
-  done.push({ pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "",
+  done.push({ pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "", start: appo.start || "",
     summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false });
   await putJSON(env, "appo_list", done.slice(-100));
   await logAuto(env, [{ pid: c.id, name: c.name, kind: "appo", parts: [`📅 アポ決定: ${done[done.length - 1].summary}`], prev: "" }]);

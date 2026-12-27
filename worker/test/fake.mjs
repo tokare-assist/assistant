@@ -50,7 +50,7 @@ export function fakeServer({ chats, now, drafts = [["了解です！"]] }) {
       const isAppo = (body.tools || []).some((t) => t.name === "submit_appo");
       const hist = JSON.stringify(body.messages || []);
       const input = isRule ? { section: "dating", rule: "昼のアポは組まない" }
-        : isAppo ? (/決まり|楽しみにしてます/.test(hist) ? { booked: true, date: "12/29(火)", time: "19:30", place: "渋谷", summary: "12/29(火)19:30 渋谷" } : { booked: false })
+        : isAppo ? (/決まり|楽しみにしてます/.test(hist) ? { booked: true, date: "12/29(火)", time: "19:30", place: "渋谷", start: "2026-12-29T19:30", summary: "12/29(火)19:30 渋谷" } : { booked: false })
         : { drafts };
       return ok(JSON.stringify({ content: [{ type: "tool_use", input }], usage: { input_tokens: 100, output_tokens: 20 } }), "application/json");
     }
