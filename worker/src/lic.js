@@ -457,7 +457,7 @@ ${SETTINGS_FIELDS.map(([k, label, ph]) => `<label>${label}</label><input name="$
 // 導入マニュアル: 公開ひな形に置いた HTML をそのまま返す(1時間キャッシュ)
 const MANUAL_URL = "https://raw.githubusercontent.com/tokare-assist/assistant/main/docs/manual.html";
 async function manualPage() {
-  const r = await fetch(MANUAL_URL, { cf: { cacheTtl: 120, cacheEverything: true } });
+  const r = await fetch(MANUAL_URL + "?t=" + Math.floor(Date.now() / 120000), { cf: { cacheTtl: 120, cacheEverything: true } }); // 2分ごとに取り直す(古いキャッシュを使い続けない)
   if (!r.ok) return new Response("マニュアルを読み込めませんでした。少し待ってからもう一度開いてください", { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const body = await r.text();
   const html = /^\s*<!doctype/i.test(body) ? body : `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body style="margin:0">${body}</body></html>`;
