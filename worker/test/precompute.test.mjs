@@ -185,6 +185,10 @@ test("アポのカレンダーリンクは、開始から3時間の予定にな�
   const u = new URL(calendarLink({ pid: "1", name: "A", start: "2026-12-29T19:30", place: "渋谷", summary: "12/29 19:30 渋谷" }));
   assert.equal(u.searchParams.get("dates"), "20261229T193000/20261229T223000");
   assert.equal(u.searchParams.get("ctz"), "Asia/Tokyo");
-  assert.match(u.searchParams.get("text"), /アポ: Aさん/);
+  assert.equal(u.searchParams.get("text"), "Aアポ", "名乗っていなければ表示名");
+  assert.doesNotMatch(u.toString(), /%E6%9D%B1%E3%82%AB%E3%83%AC|東カレ/, "予定にアプリ名を入れない");
+  assert.match(u.searchParams.get("details"), /friend\/chat\/1#ta-profile/);
+  const u2 = new URL(calendarLink({ pid: "1", name: "Y", realName: "美咲", start: "2026-12-29T19:30" }));
+  assert.equal(u2.searchParams.get("text"), "美咲アポ");
   assert.equal(calendarLink({ name: "A" }), "", "日時がわからなければリンクは出さない");
 });

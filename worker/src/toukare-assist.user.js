@@ -266,6 +266,11 @@
     window.addEventListener("pageshow", () => { going = false; a.style.opacity = ""; });
   }
   if (/^\/friend\/chat\//.test(path)) { fixBack(); setTimeout(fixBack, 1500); }
+  // カレンダーのアポの予定から開いたとき(#ta-profile): 相手のプロフィールを開く
+  if (/^\/friend\/chat\//.test(path) && location.hash === "#ta-profile") {
+    const openProf = () => { const a = document.querySelector('.headerBarRight a[onclick*="profile_open"]'); if (a) { a.click(); history.replaceState(null, "", location.pathname); return true; } return false; };
+    if (!openProf()) setTimeout(openProf, 1200);
+  }
 
   // ---------- 導入直後の学習(「学習中 ◯%」の画面。終わるまで AI の機能は休み) ----------
   const LEARN_TIPS = ["文体と語尾のクセ", "絵文字の使い方", "メッセージの長さ", "よく使う言い回し", "デートに誘うタイミング", "集合時間やお店の好み", "趣味や話題"];

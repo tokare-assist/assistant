@@ -584,14 +584,18 @@ export async function makeNudge(env, partner, messages, past = []) {
   return drafts[0] || null;
 }
 
+export const appoName = (a) => String(a.realName || a.name || "").replace(/さん$/, "").trim() || "相手";
+// 押すと相手のプロフィールが開くリンク(トーク画面を開いて、ツールがプロフィールを開く)
+export const profileUrl = (pid) => `https://tokyo-calendar-date.jp/friend/chat/${pid || ""}#ta-profile`;
 // Googleカレンダーに「アポ」の予定(3時間)を1タップで入れるリンク
 export function calendarLink(a) {
   const m = String(a.start || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
   if (!m) return "";
   const st = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   const f = (t) => new Date(t).toISOString().replace(/[-:]/g, "").slice(0, 15);
-  const q = new URLSearchParams({ action: "TEMPLATE", text: `アポ: ${a.name || ""}さん`, dates: `${f(st)}/${f(st + 3 * 3600e3)}`, ctz: "Asia/Tokyo",
-    details: `${a.summary || ""}\nhttps://tokyo-calendar-date.jp/friend/chat/${a.pid || ""}`, location: a.place || "" });
+  // 予定の名前は「美咲アポ」のように(アプリ名は入れない)。トークで名乗っていなければ、アプリでの表示名(例: Y)
+  const q = new URLSearchParams({ action: "TEMPLATE", text: `${appoName(a)}アポ`, dates: `${f(st)}/${f(st + 3 * 3600e3)}`, ctz: "Asia/Tokyo",
+    details: `${a.summary || ""}\nプロフィール: ${profileUrl(a.pid)}`, location: a.place || "" });
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 
@@ -605,6 +609,7 @@ const APPO_TOOL = {
     booked: { type: "boolean", description: "日にちと時間の両方が、自分と相手の双方の合意で決まっていれば true。候補を出しただけ・相手の返事待ち・あいまいなら false" },
     date: { type: "string", description: "決まった日(例: 12/29(火))。わからなければ空" },
     time: { type: "string", description: "集合時間(例: 19:30)。わからなければ空" },
+    name: { type: "string", description: "トークの中で相手が自分から名乗った名前(例: 美咲)。名乗っていなければ空" },
     start: { type: "string", description: "開始日時を 2026-12-29T19:30 の形で(日本時間)。日にちと時間が決まっていれば必ず入れる" },
     place: { type: "string", description: "場所やお店(例: 渋谷・恵比寿のカフェ)。未定なら空" },
     summary: { type: "string", description: "一行のまとめ(例: 12/29(火)19:30 渋谷で飲み)" },

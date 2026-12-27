@@ -308,3 +308,5 @@ def test_mailer_calendar_link_3h():
     q = parse_qs(urlparse(calendar_link({"pid": "1", "name": "A", "start": "2026-12-29T23:00"})).query)
     assert q["dates"] == ["20261229T230000/20261230T020000"]  # 日をまたいでも3時間
     assert calendar_link({"name": "A"}) == ""
+    q2 = parse_qs(urlparse(calendar_link({"pid": "7", "name": "Y", "realName": "美咲", "start": "2026-12-29T19:00"})).query)
+    assert q2["text"] == ["美咲アポ"] and "7#ta-profile" in q2["details"][0]

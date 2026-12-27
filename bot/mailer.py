@@ -12,6 +12,11 @@ from email.header import Header
 from bot import state
 
 
+def profile_url(pid):
+    """押すと相手のプロフィールが開くリンク(トーク画面を開いて、ツールがプロフィールを開く)"""
+    return f"https://tokyo-calendar-date.jp/friend/chat/{pid or ''}#ta-profile"
+
+
 def calendar_link(a):
     """Googleカレンダーに「アポ」の予定(3時間)を入れるリンク。開始日時がわからなければ空"""
     import re
@@ -22,8 +27,9 @@ def calendar_link(a):
         return ""
     st = dt.datetime(*map(int, m.groups()))
     f = lambda t: t.strftime("%Y%m%dT%H%M%S")
-    q = {"action": "TEMPLATE", "text": f"アポ: {a.get('name') or ''}さん", "dates": f"{f(st)}/{f(st + dt.timedelta(hours=3))}",
-         "ctz": "Asia/Tokyo", "details": f"{a.get('summary') or ''}\nhttps://tokyo-calendar-date.jp/friend/chat/{a.get('pid') or ''}",
+    name = (a.get("realName") or a.get("name") or "").removesuffix("さん").strip() or "相手"
+    q = {"action": "TEMPLATE", "text": f"{name}アポ", "dates": f"{f(st)}/{f(st + dt.timedelta(hours=3))}",
+         "ctz": "Asia/Tokyo", "details": f"{a.get('summary') or ''}\nプロフィール: {profile_url(a.get('pid'))}",
          "location": a.get("place") or ""}
     return "https://calendar.google.com/calendar/render?" + urlencode(q)
 
@@ -39,8 +45,8 @@ def _body(a):
     if cal:
         lines += ["", "Googleカレンダーに3時間の予定を入れる(1タップ):", cal]
     if a.get("pid"):
-        lines += ["", f"トーク: https://tokyo-calendar-date.jp/friend/chat/{a['pid']}"]
-    lines += ["", "— 東カレアシスタント"]
+        lines += ["", f"プロフィール: {profile_url(a['pid'])}"]
+    lines += ["", "— アシスタント"]
     return "\n".join(lines)
 
 
@@ -60,7 +66,8 @@ def send_pending(smtp_factory=None):
         s.login(user, pw)
         for a in todo:
             msg = MIMEText(_body(a), "plain", "utf-8")
-            msg["Subject"] = Header(f"📅 アポ決定: {a.get('name') or ''}さん {a.get('summary') or ''}".strip(), "utf-8")
+            nm = (a.get("realName") or a.get("name") or "").removesuffix("さん").strip() or "相手"
+            msg["Subject"] = Header(f"📅 {nm}アポ決定 {a.get('summary') or ''}".strip(), "utf-8")
             msg["From"] = user
             msg["To"] = user
             s.sendmail(user, [user], msg.as_string())
