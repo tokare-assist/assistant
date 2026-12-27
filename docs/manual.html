@@ -260,13 +260,13 @@ mk.addEventListener('click',async()=>{
 .ck,.kf label.ck{position:relative;display:inline-flex;align-items:center;gap:6px;margin-right:6px;vertical-align:middle;cursor:pointer}
 .kf .ck input{min-height:0;padding:0}
 .ck input{width:24px;height:24px;accent-color:#B08D57;margin:0}
-/* チェックボックスそのものに「1/12」を出す(本物のチェックは見えなくして、箱を描く) */
+/* ふつうのチェックボックスの見た目のまま、箱の中にうっすら「1/12」 */
 .ck input.has-num{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
-.ck-num{display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:30px;padding:0 6px;border:2px solid #B08D57;border-radius:8px;background:#fff;
-  color:#8a6a3a;font-size:12px;font-weight:700;text-decoration:none;font-variant-numeric:tabular-nums;box-sizing:border-box;line-height:1}
-.ck input:checked + .ck-num{background:#B08D57;color:#fff}
-.ck input:checked + .ck-num::before{content:"✓";margin-right:3px;font-size:13px}
-.ck input:focus-visible + .ck-num{outline:3px solid #e8c88e;outline-offset:2px}
+.ck-box{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;box-sizing:border-box;
+  border:1.5px solid #8f8f8f;border-radius:4px;background:#fff;color:#c4c4c4;font-size:7.5px;font-weight:600;letter-spacing:-.4px;line-height:1;font-variant-numeric:tabular-nums;text-decoration:none}
+.ck input:checked + .ck-box{background:#B08D57;border-color:#B08D57;color:transparent}
+.ck input:checked + .ck-box::after{content:"";position:absolute;left:7px;top:3px;width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.ck input:focus-visible + .ck-box{outline:2px solid #B08D57;outline-offset:2px}
 .ck-done>*:not(h2):not(h3):not(.head){display:none!important}
 .ck-done{opacity:.7}
 .ck-done h3,.ck-done h2{text-decoration:line-through;text-decoration-color:#B08D57}
@@ -291,7 +291,7 @@ items.forEach(it=>{
   const lab=document.createElement('label');lab.className='ck';
   const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!done[it.id];cb.setAttribute('aria-label','完了');
   lab.append(cb);
-  if(!it.opt){cb.classList.add('has-num');const num=document.createElement('span');num.className='ck-num';num.setAttribute('aria-hidden','true');num.textContent=`${reqAll.indexOf(it)+1}/${reqAll.length}`;lab.append(num);cb.setAttribute('aria-label',`完了(${num.textContent})`)} // 箱の中に何番目か
+  if(!it.opt){const t=`${reqAll.indexOf(it)+1}/${reqAll.length}`;cb.classList.add('has-num');const bx=document.createElement('span');bx.className='ck-box';bx.setAttribute('aria-hidden','true');bx.textContent=t;lab.append(bx);cb.setAttribute('aria-label',`完了(${t})`)} // 箱の中にうっすら何番目か
   it.title.prepend(lab);
   if(it.opt){const s=document.createElement('span');s.className='ck-hint';s.textContent='(使う人だけ)';it.title.append(s)}
   const apply=()=>{it.el.classList.toggle('ck-done',cb.checked&&!it.step);if(it.step)it.title.style.textDecoration=cb.checked?'line-through':'';update()};
