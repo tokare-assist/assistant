@@ -8,6 +8,32 @@ import os
 import smtplib
 from email.mime.text import MIMEText
 from email.header import Header
+from email.utils import formataddr
+
+SENDER_DEFAULT = "tokare.assist.support@gmail.com"
+
+
+def _creds():
+    """送信元。販売者のアドレス(SENDER_APP_PASSWORD があれば)を優先し、なければ自分の Gmail"""
+    spw = (os.environ.get("SENDER_APP_PASSWORD") or "").replace(" ", "")
+    if spw:
+        return os.environ.get("SENDER_ADDRESS") or SENDER_DEFAULT, spw
+    pw = (os.environ.get("GMAIL_APP_PASSWORD") or "").replace(" ", "")
+    user = os.environ.get("GMAIL_ADDRESS") or ""
+    return (user, pw) if pw and user else ("", "")
+
+
+def _me():
+    """自分(このツールの持ち主)のアドレス"""
+    return os.environ.get("TOUKARE_EMAIL") or os.environ.get("GMAIL_ADDRESS") or ""
+
+
+def _msg(frm, to, subject, body):
+    m = MIMEText(body, "plain", "utf-8")
+    m["Subject"] = Header(subject, "utf-8")
+    m["From"] = formataddr((str(Header("東カレアシスタント", "utf-8")), frm))
+    m["To"] = to
+    return m
 
 from bot import state
 
@@ -52,9 +78,9 @@ def _body(a):
 
 def send_pending(smtp_factory=None):
     """送っていないアポのお知らせを送る。送った件数を返す"""
-    pw = (os.environ.get("GMAIL_APP_PASSWORD") or "").replace(" ", "")
-    user = os.environ.get("GMAIL_ADDRESS") or os.environ.get("TOUKARE_EMAIL") or ""
-    if not pw or not user:
+    user, pw = _creds()
+    to = _me()
+    if not pw or not user or not to:
         return 0
     items = state.get("appo_list", []) or []
     todo = [a for a in items if not a.get("mailed")]
@@ -65,17 +91,44 @@ def send_pending(smtp_factory=None):
     with make() as s:
         s.login(user, pw)
         for a in todo:
-            msg = MIMEText(_body(a), "plain", "utf-8")
             nm = (a.get("realName") or a.get("name") or "").removesuffix("さん").strip() or "相手"
-            msg["Subject"] = Header(f"📅 {nm}アポ決定 {a.get('summary') or ''}".strip(), "utf-8")
-            msg["From"] = user
-            msg["To"] = user
-            s.sendmail(user, [user], msg.as_string())
+            msg = _msg(user, to, f"📅 {nm}アポ決定 {a.get('summary') or ''}".strip(), _body(a))
+            s.sendmail(user, [to], msg.as_string())
             a["mailed"] = True
             sent += 1
     state.put("appo_list", items)
     return sent
 
 
+def send_queue(smtp_factory=None):
+    """販売者だけ: お客さん(と自分)あてに積まれたメール(mail_q)を、販売者のアドレスから送る。送った件数を返す"""
+    spw = (os.environ.get("SENDER_APP_PASSWORD") or "").replace(" ", "")
+    if not spw:
+        return 0
+    frm = os.environ.get("SENDER_ADDRESS") or SENDER_DEFAULT
+    q = state.get("mail_q", []) or []
+    if not q:
+        return 0
+    make = smtp_factory or (lambda: smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30))
+    done = set()
+    with make() as s:
+        s.login(frm, spw)
+        for it in q:
+            to = _me() if it.get("to") == "self" else it.get("to") or ""
+            if "@" not in to:
+                done.add(it.get("id"))
+                continue
+            try:
+                s.sendmail(frm, [to], _msg(frm, to, it.get("subject") or "", it.get("body") or "").as_string())
+            except smtplib.SMTPRecipientsRefused:
+                pass  # 宛先がおかしいものは捨てる
+            done.add(it.get("id"))
+    # 送っている間に積まれたものは残す
+    now = state.get("mail_q", []) or []
+    state.put("mail_q", [x for x in now if x.get("id") not in done])
+    return len(done)
+
+
 if __name__ == "__main__":
     print(f"アポのお知らせ: {send_pending()}件送信")
+    print(f"お客さんへのメール: {send_queue()}件送信")

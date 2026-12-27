@@ -124,6 +124,7 @@ export async function licApi(req, env, url) {
   const p = url.pathname;
   if (p === "/lic/check") return check(env, url);
   if (p === "/lic/renew" && req.method === "POST") return renew(req, env);
+  if (p === "/lic/notify" && req.method === "POST") return notify(req, env);
   if (p === "/lic/apply") return req.method === "POST" ? applySubmit(req, env, url) : applyPage(env, url);
   if (p === "/lic/law") return lawPage(env);
   if (p === "/lic/manual") return manualPage(); // 導入マニュアル(誰でも見られる。キーがなければツールは動かない)
@@ -134,6 +135,28 @@ export async function licApi(req, env, url) {
     return adminPage(env, url);
   }
   return new Response("not found", { status: 404 });
+}
+
+// お客さんの Worker から「アポのお知らせ/週1の成績をメールして」。宛先はライセンスに登録されたメールアドレス
+async function notify(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const key = String(b.key || "").trim().toUpperCase();
+  const lic = (await getJSON(env, "licenses", {}))[key];
+  const no = (reason) => new Response(JSON.stringify({ ok: false, reason }), { headers: J });
+  if (!lic || lic.stopped) return no("unknown");
+  if (!lic.email || !/@/.test(lic.email)) return no("noemail");
+  if (lic.until && lic.until < jstDate()) return no("expired");
+  if (!["appo", "weekly"].includes(b.kind)) return no("kind");
+  // 1つのキーで1日20通まで(壊れたときに送りすぎない)
+  const day = `notify_n:${key}:${jstDate()}`;
+  const n = Number((await env.KV.get(day)) || 0);
+  if (n >= 20) return no("limit");
+  await env.KV.put(day, String(n + 1), { expirationTtl: 2 * 86400 });
+  const { appoMail, weeklyMail, queueMail } = await import("./mailtext.js");
+  const d = b.data || {};
+  const m = b.kind === "appo" ? appoMail(d) : weeklyMail(d);
+  await queueMail(env, { to: lic.email, subject: m.subject.slice(0, 120), body: m.body.slice(0, 4000), kind: b.kind });
+  return new Response(JSON.stringify({ ok: true }), { headers: J });
 }
 
 async function check(env, url) {

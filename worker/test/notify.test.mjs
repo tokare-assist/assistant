@@ -1,0 +1,49 @@
+// お客さんへのメール(アポのお知らせ・週1の成績): 販売者が登録メールに送る
+import test from "node:test";
+import assert from "node:assert/strict";
+import { licApi } from "../src/lic.js";
+import { weeklyReport } from "../src/index.js";
+import { makeEnv, kv } from "./fake.mjs";
+
+const jst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const post = (env, body) => licApi(new Request("https://s/lic/notify", { method: "POST", body: JSON.stringify(body) }), env, new URL("https://s/lic/notify"));
+
+test("有効なキーなら、登録メールあてにアポのお知らせを積む(宛先はお客さんからは指定できない)", async () => {
+  globalThis.fetch = async () => new Response("{}");
+  const env = makeEnv({ licenses: { "K-1": { email: "cust@example.com", until: "2099-01-01" } } });
+  const r = await (await post(env, { key: "k-1", kind: "appo", data: { pid: "5", name: "Y", summary: "1/5 19:00 表参道", start: "2027-01-05T19:00", to: "evil@example.com" } })).json();
+  assert.equal(r.ok, true);
+  const q = kv(env, "mail_q");
+  assert.equal(q.length, 1);
+  assert.equal(q[0].to, "cust@example.com");
+  assert.ok(q[0].subject.includes("Yアポ決定"));
+  assert.ok(q[0].body.includes("calendar.google.com") && q[0].body.includes("/friend/chat/5#ta-profile"));
+  assert.ok(!q[0].body.includes("東カレデート"));
+});
+
+test("知らないキー・期限切れ・メールなしは送らない。1日20通まで", async () => {
+  globalThis.fetch = async () => new Response("{}");
+  const env = makeEnv({ licenses: { OLD: { email: "a@b.c", until: "2000-01-01" }, NOM: { email: "", until: "2099-01-01" }, OK: { email: "a@b.c", until: "2099-01-01" } } });
+  for (const key of ["NONE", "OLD", "NOM"]) assert.equal((await (await post(env, { key, kind: "appo", data: {} })).json()).ok, false);
+  for (let i = 0; i < 20; i++) await post(env, { key: "OK", kind: "weekly", data: { msgs: 1, people: 1, matches: 0 } });
+  assert.equal((await (await post(env, { key: "OK", kind: "weekly", data: {} })).json()).reason, "limit");
+  assert.equal(kv(env, "mail_q").length, 20);
+  assert.ok(jst());
+});
+
+test("週1の成績: 月曜10時台に1回だけ。お客さんは販売者に頼む・持ち主は自分あてに積む", async () => {
+  const MON10 = Date.UTC(2027, 0, 4, 1, 30); // 2027-01-04(月) 10:30 JST
+  const calls = [];
+  globalThis.fetch = async (u, o) => { calls.push([String(u), o && o.body]); return new Response(JSON.stringify({ ok: true })); };
+  const log = [{ at: MON10 - 3600e3, pid: "1", name: "A", kind: "reply", parts: ["こんにちは"] }];
+  const cust = makeEnv({ auto_log: log });
+  cust.LICENSE_SERVER = "https://seller"; cust.LICENSE_KEY = "K";
+  assert.equal(await weeklyReport(cust, MON10), true);
+  assert.ok(calls.some(([u, b]) => u === "https://seller/lic/notify" && JSON.parse(b).kind === "weekly"));
+  assert.equal(await weeklyReport(cust, MON10 + 60e3), false, "同じ週は2回送らない");
+  const owner = makeEnv({ auto_log: log });
+  assert.equal(await weeklyReport(owner, MON10), true);
+  assert.equal(kv(owner, "mail_q")[0].to, "self");
+  assert.equal(await weeklyReport(makeEnv({ auto_log: log }), MON10 + 86400e3), false, "月曜以外は送らない");
+  assert.equal(await weeklyReport(makeEnv({ auto_log: [] }), MON10), false, "何もない週は送らない");
+});

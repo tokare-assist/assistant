@@ -14,7 +14,7 @@ jobs:
       ok: ${{ steps.c.outputs.ok }}
     steps:
       - id: c
-        run: echo "ok=${{ secrets.CONFIG != '' || secrets.TOUKARE_EMAIL != '' }}" >> "$GITHUB_OUTPUT"
+        run: echo "ok=${{ secrets.CONFIG != '' || secrets.TOUKARE_EMAIL != '' || secrets.SENDER_APP_PASSWORD != '' }}" >> "$GITHUB_OUTPUT"
   run:
     needs: gate
     if: needs.gate.outputs.ok == 'true'
@@ -40,3 +40,5 @@ jobs:
           python-version: "3.12"
       - run: pip install -q requests
       - run: python -m bot.mailer
+        env:
+          SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}

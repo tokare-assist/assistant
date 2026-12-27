@@ -178,8 +178,12 @@ export async function maybeAppo(env, c, real) {
   if (!APPO_HINT.test(recent)) return;
   const appo = await detectAppo(env, c, real);
   if (!appo) return;
-  done.push({ pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "", start: appo.start || "", realName: appo.name || "",
-    summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false });
+  const item = { pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "", start: appo.start || "", realName: appo.name || "",
+    summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false };
+  // お客さんは販売者のアドレス(tokare.assist.support@gmail.com)から、登録したメールに届く。Gmail の設定はいらない
+  const { notifySeller } = await import("./mailtext.js");
+  if (await notifySeller(env, "appo", item)) item.mailed = true;
+  done.push(item);
   await putJSON(env, "appo_list", done.slice(-100));
   await logAuto(env, [{ pid: c.id, name: c.name, kind: "appo", parts: [`📅 アポ決定: ${done[done.length - 1].summary}`], prev: "" }]);
   if (env.GH_TOKEN && env.GH_REPO) {

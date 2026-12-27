@@ -310,3 +310,52 @@ def test_mailer_calendar_link_3h():
     assert calendar_link({"name": "A"}) == ""
     q2 = parse_qs(urlparse(calendar_link({"pid": "7", "name": "Y", "realName": "美咲", "start": "2026-12-29T19:00"})).query)
     assert q2["text"] == ["美咲アポ"] and "7#ta-profile" in q2["details"][0]
+
+
+def test_mailer_queue_from_seller_address(monkeypatch):
+    """販売者のアドレス(SENDER_APP_PASSWORD)から、積まれたメールをお客さんと自分あてに送り、送ったものは消す"""
+    from bot import mailer
+    store = {"mail_q": [{"id": "a", "to": "cust@example.com", "subject": "📅 Yアポ決定", "body": "本文"},
+                        {"id": "b", "to": "self", "subject": "📊 今週", "body": "本文"},
+                        {"id": "c", "to": "bad", "subject": "x", "body": "x"}]}
+    monkeypatch.setattr(mailer.state, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(mailer.state, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setenv("SENDER_APP_PASSWORD", "wxyz wxyz wxyz wxyz")
+    monkeypatch.setenv("TOUKARE_EMAIL", "owner@example.com")
+    sent = []
+
+    class S:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, u, p): assert u == "tokare.assist.support@gmail.com" and p == "wxyzwxyzwxyzwxyz"
+        def sendmail(self, f, to, body): sent.append((f, to, body))
+    assert mailer.send_queue(lambda: S()) == 3
+    assert [x[1] for x in sent] == [["cust@example.com"], ["owner@example.com"]]
+    assert "tokare.assist.support@gmail.com" in sent[0][2]
+    assert store["mail_q"] == []
+
+
+def test_mailer_queue_needs_seller_password(monkeypatch):
+    from bot import mailer
+    monkeypatch.delenv("SENDER_APP_PASSWORD", raising=False)
+    assert mailer.send_queue(lambda: (_ for _ in ()).throw(AssertionError("呼ばれない"))) == 0
+
+
+def test_mailer_own_appo_uses_seller_address_when_set(monkeypatch):
+    """自分あてのアポのお知らせも、販売者のアドレスがあればそこから送る"""
+    from bot import mailer
+    store = {"appo_list": [{"pid": "1", "name": "A", "summary": "s", "mailed": False}]}
+    monkeypatch.setattr(mailer.state, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(mailer.state, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setenv("SENDER_APP_PASSWORD", "p")
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+    monkeypatch.setenv("TOUKARE_EMAIL", "owner@example.com")
+    sent = []
+
+    class S:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, u, p): sent.append(u)
+        def sendmail(self, f, to, body): sent.append(to)
+    assert mailer.send_pending(lambda: S()) == 1
+    assert sent == ["tokare.assist.support@gmail.com", ["owner@example.com"]]

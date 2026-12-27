@@ -17,6 +17,7 @@ export default {
     if (!(await licenseState(env)).ok) return; // 月額ライセンスが切れていたら定期処理も止める
     ctx.waitUntil(precompute(env).catch(() => 0));
     ctx.waitUntil(cloudTick(env).catch(() => false));
+    ctx.waitUntil(weeklyReport(env).catch(() => false));
   },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -326,4 +327,21 @@ async function listCard(env) {
       })),
     },
   };
+}
+
+// 週に1回(月曜の朝10時台)、この1週間で AI がやったことをメールで届ける
+export async function weeklyReport(env, now = Date.now()) {
+  const j = new Date(now + 9 * 3600e3);
+  if (j.getUTCDay() !== 1 || j.getUTCHours() !== 10) return false;
+  const wk = j.toISOString().slice(0, 10);
+  if ((await env.KV.get("weekly_sent")) === wk) return false;
+  await env.KV.put("weekly_sent", wk);
+  const { sinceSummary } = await import("./autolog.js");
+  const r = await sinceSummary(env, now - 7 * 86400e3);
+  if (!r.msgs && !r.matches && !(r.appos || []).length) return false; // 何もなかった週は送らない
+  const { notifySeller, queueMail, weeklyMail } = await import("./mailtext.js");
+  if (env.LICENSE_SERVER) return notifySeller(env, "weekly", r);
+  const m = weeklyMail(r);
+  await queueMail(env, { to: "self", subject: m.subject, body: m.body, kind: "weekly" }); // 販売者本人: 自分あて
+  return true;
 }
