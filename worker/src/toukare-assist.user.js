@@ -190,10 +190,40 @@
     }, true);
   }
 
-  loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); appoBanner(); });
+  loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); appoBanner(); welcomeBack(); });
 
   // ---------- アポが決まったお知らせ(1件につき1回だけ) ----------
   const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // ---------- おかえりカード: 前に開いてから、AI が見えないところでやったこと ----------
+  function welcomeBack() {
+    if (/^\/friend\/chat\//.test(location.pathname) || document.getElementById("ta-welcome")) return; // トークの中では出さない
+    let seen = 0; try { seen = +localStorage.getItem("ta_seen_at") || 0; } catch (e) {}
+    const now = Date.now();
+    const mark = () => { try { localStorage.setItem("ta_seen_at", String(Date.now())); } catch (e) {} };
+    if (!seen) { mark(); return; } // 初めては基準の時刻を覚えるだけ
+    if (now - seen < 20 * 60e3) { mark(); return; } // 20分以内に開き直しただけなら出さない
+    api("/assist/since?t=" + seen).then((r) => {
+      mark();
+      if (!r || (!r.msgs && !r.matches && !(r.appos || []).length)) return;
+      const ago = (() => { const m = Math.round((now - seen) / 60e3); return m < 60 ? `${m}分` : m < 1440 ? `${Math.round(m / 60)}時間` : `${Math.round(m / 1440)}日`; })();
+      const box = document.createElement("div");
+      box.id = "ta-welcome";
+      box.style.cssText = "position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:99996;background:linear-gradient(160deg,#1c1813,#0e0d0b);color:#f3e7c9;"
+        + "border:1px solid #B08D57;border-radius:16px;padding:14px 40px 14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:14px;line-height:1.5;max-width:520px;margin:0 auto";
+      const stat = (n, label) => `<div style="flex:1;min-width:0;text-align:center"><b style="display:block;font-size:26px;color:#e8c88e;font-variant-numeric:tabular-nums">${n}</b><span style="font-size:11px;color:#bba98a">${label}</span></div>`;
+      const ap = (r.appos || []).length;
+      box.innerHTML = `<div style="font-size:12px;color:#bba98a">おかえりなさい。前回(${ago}前)から、AI がやったこと</div>`
+        + `<div style="display:flex;gap:6px;margin:10px 0 8px">${stat(r.msgs, "通 返信")}${stat(r.people, "人と やり取り")}${stat(r.matches, "人 新マッチ")}${ap ? stat(ap, "件 アポ") : ""}</div>`
+        + (r.minutes ? `<div style="font-size:12px;color:#d9c8a6">⏱ メッセージを考える時間 約${r.minutes}分ぶんを代わりにやりました</div>` : "")
+        + (r.latest || []).map((l) => `<div style="margin-top:6px;font-size:12px;color:#cfc2a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🤖 ${esc(l.name || "")}さんへ「${esc(l.text)}」</div>`).join("")
+        + `<a class="ta-wb-go" href="${WORKER}/assist/autolog?t=${TOKEN}" style="display:block;margin-top:10px;text-align:center;background:#B08D57;color:#fff;border-radius:20px;padding:10px;font-weight:700;text-decoration:none;min-height:44px;box-sizing:border-box">AI が送ったメッセージを見る</a>`
+        + '<button aria-label="閉じる" style="position:absolute;right:6px;top:4px;background:none;border:0;color:#999;font-size:22px;min-width:36px;min-height:36px">×</button>';
+      box.querySelector("button").onclick = () => box.remove();
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 20000);
+    }).catch(() => {});
+  }
+
   function appoBanner() {
     const list = state.appo || [];
     let seen = 0; try { seen = +localStorage.getItem("ta_appo_seen") || 0; } catch (e) {}

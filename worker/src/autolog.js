@@ -190,3 +190,17 @@ export async function noteToRule(env, text, quote = "") {
   await env.KV.put("knowledge", JSON.stringify(k));
   return { rule, section };
 }
+
+// 「おかえり」カード用: 前に画面を開いてから今までに、AI が代わりにやったこと
+export async function sinceSummary(env, since) {
+  since = Number(since) || 0;
+  const log = ((await getJSON(env, "auto_log", [])) || []).filter((e) => e.at > since);
+  const sent = log.filter((e) => e.kind !== "appo");
+  const msgs = sent.reduce((n, e) => n + Math.max(1, (e.parts || []).length), 0);
+  const people = new Set(sent.map((e) => e.pid)).size;
+  const matches = Object.values((await getJSON(env, "match_log", {})) || {}).filter((v) => v.at > since).length;
+  const appos = log.filter((e) => e.kind === "appo").map((e) => ({ pid: e.pid, name: e.name }));
+  const latest = sent.slice(0, 3).map((e) => ({ pid: e.pid, name: e.name, text: String((e.parts || [])[0] || "").slice(0, 40), at: e.at }));
+  return { since, msgs, people, replies: sent.filter((e) => e.kind === "reply").length, nudges: sent.filter((e) => e.kind === "nudge").length,
+    openers: sent.filter((e) => e.kind === "opener").length, matches, appos, latest, minutes: msgs * 3 };
+}

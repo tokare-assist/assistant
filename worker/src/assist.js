@@ -144,6 +144,7 @@ export async function assistApi(req, env, url) {
     return json({ ok: !!u });
   }
   // 自動返信の一覧・コメント・トーク画面の🤖マーク
+  if (url.pathname === "/assist/since") return json(await (await import("./autolog.js")).sinceSummary(env, url.searchParams.get("t")));
   if (url.pathname === "/assist/autolog") return (await import("./autolog.js")).autoLogPage(env, url);
   if (url.pathname === "/assist/autolog/comment" && req.method === "POST") {
     const { id, comment } = await req.json();
