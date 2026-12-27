@@ -37,3 +37,14 @@ test("パソコンのクリックでも動く", () => {
   h.click(ev(0, 0));
   assert.equal(count(), 1);
 });
+
+test("ツールの部品の上で指が触れたら、スクロールの部品に渡さない(全体の仕組み)", () => {
+  const sel = src.match(/const TA_UI = '([^']+)'/)[1];
+  assert.match(sel, /\[id\^="ta-"\]/);
+  assert.match(src, /for \(const type of \["touchstart", "pointerdown", "mousedown"/);
+  const guard = new Function("TA_UI", src.match(/const guardTap = (\(e\) => \{[^\n]+\});/)[1].replace(/^/, "return "))(sel);
+  let stopped = 0;
+  const mk = (inside) => ({ target: { closest: (q) => (inside && q === sel ? {} : null) }, stopPropagation() { stopped++; } });
+  guard(mk(true)); guard(mk(false));
+  assert.equal(stopped, 1, "ツールの部品のときだけ止める");
+});

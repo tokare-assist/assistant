@@ -101,6 +101,7 @@
       font-size:12px;line-height:18px;white-space:nowrap}
     .ta-pill::after{content:"";position:absolute;inset:-10px -8px} /* 見た目はそのまま、押せる範囲だけ広く */
     #ta-top .ta-upd{flex:0 0 auto;margin-left:auto;white-space:nowrap}
+    [id^="ta-"] button,[class^="ta-"] button,button[class^="ta-"]{touch-action:manipulation}
     #ta-top .ta-stats{flex:1 1 auto;min-height:40px;font-size:14px;font-weight:bold;border-radius:20px;touch-action:manipulation}
     #ta-top button.on{background:${GOLD};color:#fff}
     #ta-top .ta-off{border-color:#ccc;color:#999}
@@ -162,6 +163,14 @@
       api("/assist/update", {}).then(() => { u.approved = true; updateBanner(); }).catch(() => { e.target.textContent = "もう一度"; });
     };
   }
+  // ---------- このツールのボタンは、どこに置いても確実に押せるようにする(全体の仕組み) ----------
+  // 東カレの画面はスクロールを独自の部品(iScroll)で動かしていて、その部品が画面全体の「指が触れた」を先に受け取り、
+  // ふつうの「押された(click)」を止めてしまうことがある。このツールの部品(class か id が ta- で始まるもの)の上で
+  // 指が触れたときは、その知らせをスクロールの部品に渡さない。これで、あとから足すボタンも全部ふつうに押せる
+  const TA_UI = '[id^="ta-"],[class^="ta-"],[class*=" ta-"]';
+  const guardTap = (e) => { const t = e.target; if (t && t.closest && t.closest(TA_UI)) e.stopPropagation(); };
+  for (const type of ["touchstart", "pointerdown", "mousedown", "MSPointerDown"]) document.addEventListener(type, guardTap, { capture: true, passive: true });
+
   // ---------- タップを確実に拾う ----------
   // 東カレの一覧・トーク画面はスクロールの部品(iScroll)が指の動きを先に取ってしまい、ふつうの click が届かないことがある
   // (「何回押しても反応しない」の原因)。ボタンで指が触れたらスクロールの部品に渡さず、指を離した瞬間に1回だけ動かす
