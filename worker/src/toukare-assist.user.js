@@ -1222,11 +1222,16 @@
     #ta-chatbar button{min-height:40px;box-shadow:0 2px 8px rgba(0,0,0,.2);border:1px solid ${GOLD};background:#fff;color:#6d5631;border-radius:18px;padding:0 12px;font-size:13px;font-weight:bold}
     #ta-chatbar .ta-now{background:${GOLD};color:#fff}
     #ta-chatbar .ta-now[disabled]{opacity:.6}
-    .ta-sticky{margin:4px 12px 8px auto;max-width:78%;background:#fff6a8;color:#3d3510;border-radius:4px 4px 4px 14px;padding:8px 30px 8px 10px;
-      font-size:13px;line-height:1.5;box-shadow:0 2px 6px rgba(0,0,0,.25);position:relative;transform:rotate(-.6deg);list-style:none}
-    .ta-sticky.them{margin-left:12px;margin-right:auto}
-    .ta-sticky b{font-size:11px;color:#8a7a2a;display:block}
-    .ta-sticky button{position:absolute;right:4px;top:2px;border:0;background:none;font-size:18px;color:#8a7a2a;min-width:28px;min-height:28px}
+    .ta-sticky{list-style:none;margin:0 12px 4px;text-align:right}
+    .ta-sticky.them{text-align:left}
+    .ta-sticky .tab{display:inline-flex;align-items:center;gap:4px;max-width:78%;min-height:26px;padding:2px 10px;border:0;border-radius:4px 4px 4px 12px;
+      background:#fff6a8;color:#5c5018;font-size:11px;box-shadow:0 1px 3px rgba(0,0,0,.2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:manipulation}
+    .ta-sticky .full{display:none;text-align:left;margin-top:4px;max-width:78%;background:#fff6a8;color:#3d3510;border-radius:4px 4px 4px 14px;padding:8px 10px;
+      font-size:13px;line-height:1.5;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+    .ta-sticky.them .full{margin-right:auto}
+    .ta-sticky:not(.them) .full{margin-left:auto}
+    .ta-sticky.open .full{display:block}
+    .ta-sticky .del{display:block;margin:6px 0 0 auto;border:1px solid #c9b440;background:#fff;color:#6b5f20;border-radius:14px;min-height:30px;padding:0 12px;font-size:12px}
     #ta-noteedit{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:99996;background:#fffbe0;border:1px solid #d9c860;border-radius:14px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
     #ta-noteedit textarea{width:100%;box-sizing:border-box;min-height:70px;font-size:16px;border:1px solid #d9c860;border-radius:10px;padding:8px}
     #ta-noteedit .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
@@ -1237,6 +1242,9 @@
   const liText = (li) => { const b = li && li.querySelector('div[style*="word-break"]'); return b ? b.innerText.trim() : ""; };
   const lastHerLi = () => [...document.querySelectorAll("#messages > li")].filter((li) => (li.id || "").startsWith("message_") && !(li.getAttribute("style") || "").replace(/\s/g, "").includes("text-align:right")).pop();
   function paintNotes() {
+    const sc = window.myScroll;
+    const atBottom = !sc || sc.y <= (sc.maxScrollY || 0) + 60; // 一番下を見ていたら、貼ったあとも一番下に戻す
+    const opened = new Set([...document.querySelectorAll(".ta-sticky.open")].map((x) => x.dataset.id));
     document.querySelectorAll(".ta-sticky").forEach((x) => x.remove());
     const ul = document.getElementById("messages");
     for (const n of notes) {
@@ -1244,13 +1252,27 @@
       const st = document.createElement("li");
       const mine = li && (li.getAttribute("style") || "").replace(/\s/g, "").includes("text-align:right");
       st.className = "ta-sticky" + (li && !mine ? " them" : "");
-      st.innerHTML = `<b>📝 付箋(AI への指示)</b>${esc(n.text)}${n.global ? `<span style="display:block;margin-top:4px;font-size:11px;color:#6b5f20">🌐 全員に効くようナレッジにも追加: ${esc(n.rule || "")}</span>` : ""}<button aria-label="付箋をはがす">×</button>`;
-      st.querySelector("button").addEventListener("click", () => {
+      // ふだんは1行の小さなタブだけ(相手のメッセージを押し出さない)。押すと中身が開く
+      st.dataset.id = n.id;
+      if (opened.has(n.id)) st.classList.add("open");
+      const short = n.text.length > 14 ? n.text.slice(0, 14) + "…" : n.text;
+      st.innerHTML = `<button class="tab" aria-expanded="${opened.has(n.id)}">📝 ${esc(short)}${n.global ? " 🌐" : ""}</button>`
+        + `<div class="full"><b style="font-size:11px;color:#8a7a2a;display:block">📝 付箋(AI への指示)</b>${esc(n.text)}`
+        + `${n.global ? `<span style="display:block;margin-top:4px;font-size:11px;color:#6b5f20">🌐 全員に効くようナレッジにも追加: ${esc(n.rule || "")}</span>` : ""}`
+        + `<button class="del">はがす</button></div>`;
+      st.querySelector(".tab").addEventListener("click", () => {
+        const o = st.classList.toggle("open");
+        st.querySelector(".tab").setAttribute("aria-expanded", String(o));
+        try { window.myScroll && window.myScroll.refresh(); } catch (e) { /* ignore */ }
+      });
+      st.querySelector(".del").addEventListener("click", () => {
         api("/assist/notes", { pid, del: n.id }).then((r) => { notes = r.notes || []; paintNotes(); }).catch(() => {});
       });
       if (li) li.after(st); else if (ul) ul.appendChild(st);
     }
-    try { window.myScroll && window.myScroll.refresh && window.myScroll.refresh(); } catch (e) { /* ignore */ }
+    try {
+      if (sc && sc.refresh) { sc.refresh(); if (atBottom && sc.scrollTo) sc.scrollTo(0, sc.maxScrollY, 0); }
+    } catch (e) { /* ignore */ }
   }
   function editNote(li) {
     document.getElementById("ta-noteedit")?.remove();

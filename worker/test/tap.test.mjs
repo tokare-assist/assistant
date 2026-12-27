@@ -60,3 +60,9 @@ test("探す画面に「💬 メッセージへ」ボタン(自動いいねの�
   assert.ok(/#ta-lk\.withmsg\{bottom:124px\}/.test(src), "自動いいねを上にずらして、その下に置く");
   assert.ok(/if \(modeKey === "search"\) \{\s*msgFab/.test(src), "探す画面だけ");
 });
+
+test("付箋はふだん1行のタブだけ・押すと開く(相手の最新メッセージを押し出さない)", () => {
+  assert.ok(/\.ta-sticky \.full\{display:none/.test(src), "中身は閉じている");
+  assert.ok(src.includes(".ta-sticky.open .full{display:block}"), "押すと開く");
+  assert.ok(src.includes("sc.scrollTo(0, sc.maxScrollY, 0)"), "一番下を見ていたら一番下に戻す");
+});
