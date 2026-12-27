@@ -160,7 +160,24 @@
       api("/assist/update", {}).then(() => { u.approved = true; updateBanner(); }).catch(() => { e.target.textContent = "もう一度"; });
     };
   }
-  loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); });
+  loadState().then(() => { updateBanner(); learnOverlay(); loginBox(); appoBanner(); });
+
+  // ---------- アポが決まったお知らせ(1件につき1回だけ) ----------
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function appoBanner() {
+    const list = state.appo || [];
+    let seen = 0; try { seen = +localStorage.getItem("ta_appo_seen") || 0; } catch (e) {}
+    const fresh = list.filter((a) => a.at > seen);
+    if (!fresh.length || document.getElementById("ta-appo")) return;
+    const b = document.createElement("div");
+    b.id = "ta-appo";
+    b.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99997;background:#141418;color:#f3e7c9;"
+      + "border:1px solid #B08D57;border-radius:14px;padding:12px 36px 12px 14px;font-size:14px;line-height:1.6;box-shadow:0 6px 24px rgba(0,0,0,.4)";
+    b.innerHTML = "<b>📅 アポが決まりました！</b>" + fresh.map((a) => `<div><a href="/friend/chat/${encodeURIComponent(a.pid)}" style="color:#e8c88e">${esc(a.name || "")}さん</a> ${esc(a.summary || "")}</div>`).join("")
+      + '<button style="position:absolute;right:8px;top:6px;background:none;border:0;color:#999;font-size:20px">×</button>';
+    b.querySelector("button").onclick = () => { try { localStorage.setItem("ta_appo_seen", String(Math.max(...fresh.map((a) => a.at)))); } catch (e) {} b.remove(); };
+    document.body.appendChild(b);
+  }
 
   // ---------- 東カレのログインコード(Gmail を設定していない人だけ。最初の1回と、ログインが切れたとき) ----------
   let loginPoll = null;

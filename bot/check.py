@@ -266,6 +266,11 @@ def _funnel(t, chats):
                          "date_talk": sum(x["date"] for x in v), "updated": _now().strftime("%m/%d %H:%M")})
 
 def run():
+    try:  # アポが決まった相手のお知らせメール(前回の分で送れていないもの)
+        from bot import mailer
+        mailer.send_pending()
+    except Exception:
+        traceback.print_exc()
     if os.environ.get("ONLY"):
         return run_one(os.environ["ONLY"])
     if os.environ.get("NUDGE_ONLY") == "1":

@@ -8,7 +8,7 @@ const getJSON = async (env, key, def = null) => {
   return v === null ? def : JSON.parse(v);
 };
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const KIND = { reply: "自動返信", nudge: "追いメッセージ", opener: "マッチ直後の1通目" };
+const KIND = { reply: "自動返信", nudge: "追いメッセージ", opener: "マッチ直後の1通目", appo: "📅 アポ決定" };
 
 // entries: [{ pid, name, kind, parts, prev }] をまとめて先頭に足す(1回の書き込み)
 export async function logAuto(env, entries) {

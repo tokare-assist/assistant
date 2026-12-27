@@ -113,6 +113,7 @@ export async function assistApi(req, env, url) {
       fresh: await getJSON(env, "first_ready", []),
       learn: await (await import("./fast.js")).learning(env),
       login: await loginWait(env),
+      appo: ((await getJSON(env, "appo_list", [])) || []).slice(-5).map((x) => ({ pid: x.pid, name: x.name, summary: x.summary, at: x.at })),
     });
   }
 
@@ -581,6 +582,41 @@ export async function makeNudge(env, partner, messages, past = []) {
   const use = data.content.find((b) => b.type === "tool_use");
   const drafts = use ? parseDrafts(use.input) : parseDrafts(data.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
   return drafts[0] || null;
+}
+
+// ---------- アポ(デートの日時)が決まったかを見る ----------
+// 日時の話が出ているトークだけ、安いモデルで「日にちと時間が、お互いに合意して決まったか」を判定する
+export const APPO_HINT = /\d{1,2}[\/月]\d{1,2}|\d{1,2}時|\d{1,2}:\d{2}|曜|今日|明日|明後日|今週|来週|週末|土日|日程|空いて|予定|楽しみ|よろしくお願いします|決まり|了解|OK|おけ/;
+const APPO_TOOL = {
+  name: "submit_appo",
+  description: "デートの約束が決まったかどうかを返す",
+  input_schema: { type: "object", properties: {
+    booked: { type: "boolean", description: "日にちと時間の両方が、自分と相手の双方の合意で決まっていれば true。候補を出しただけ・相手の返事待ち・あいまいなら false" },
+    date: { type: "string", description: "決まった日(例: 12/29(火))。わからなければ空" },
+    time: { type: "string", description: "集合時間(例: 19:30)。わからなければ空" },
+    place: { type: "string", description: "場所やお店(例: 渋谷・恵比寿のカフェ)。未定なら空" },
+    summary: { type: "string", description: "一行のまとめ(例: 12/29(火)19:30 渋谷で飲み)" },
+  }, required: ["booked"] },
+};
+export async function detectAppo(env, partner, messages) {
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const hist = messages.filter((m) => m.from !== "system").slice(-12)
+    .map((m) => `${m.from === "me" ? "自分" : "相手"}: ${String(m.text || "").slice(0, 200)}`).join("\n");
+  const mdl = await pickModel(env, true);
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(20000),
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: mdl, max_tokens: 300,
+      system: `マッチングアプリのトークを読み、デートの約束(日にちと時間)が双方の合意で決まったかを判定する。今日は ${today}。必ず submit_appo ツールで答える。`,
+      tools: [APPO_TOOL], tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: `相手: ${partner.name || ""}\n\n${hist}` }] }),
+  });
+  if (!r.ok) throw new Error(`Claude API ${r.status}`);
+  const data = await r.json();
+  await recordCost(env, mdl, data.usage, "appo");
+  const use = data.content.find((b) => b.type === "tool_use");
+  return use && use.input && use.input.booked ? use.input : null;
 }
 
 export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh, model, auto }) {

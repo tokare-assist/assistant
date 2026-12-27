@@ -272,3 +272,31 @@ def test_official_notice_skipped(monkeypatch):
     assert not is_official({"name": "さくら", "age": "27", "sub": "会社員", "last": "よろしく"})
     monkeypatch.setattr(check.state, "get", lambda k, d=None: {"enabled": {"7": True}}.get(k, d))
     assert check._safe([{"id": "7", "last": "x", "official": True}]) == []
+
+
+def test_mailer_sends_once(monkeypatch):
+    """アポのお知らせは、まだ送っていないものだけを自分あてに1回送る"""
+    from bot import mailer
+    store = {"appo_list": [{"pid": "1", "name": "A", "summary": "12/29 19:30 渋谷", "date": "12/29", "time": "19:30", "place": "渋谷", "mailed": False},
+                           {"pid": "2", "name": "B", "summary": "x", "mailed": True}]}
+    monkeypatch.setattr(mailer.state, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(mailer.state, "put", lambda k, v: store.__setitem__(k, v))
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
+    monkeypatch.setenv("GMAIL_ADDRESS", "me@example.com")
+    sent = []
+
+    class S:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, u, p): assert p == "abcdefghijklmnop"
+        def sendmail(self, f, to, body): sent.append((to, body))
+    assert mailer.send_pending(lambda: S()) == 1
+    assert sent[0][0] == ["me@example.com"]
+    assert store["appo_list"][0]["mailed"] is True
+    assert mailer.send_pending(lambda: S()) == 0
+
+
+def test_mailer_without_gmail_does_nothing(monkeypatch):
+    from bot import mailer
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+    assert mailer.send_pending(lambda: (_ for _ in ()).throw(AssertionError("呼ばれない"))) == 0

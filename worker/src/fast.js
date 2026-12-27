@@ -1,7 +1,7 @@
 // GitHub Actions を使わずに Worker だけで済ませる速い処理。
 // うまくいかなかったとき(ログイン切れなど)は false を返し、呼び出し側が GitHub Actions に任せる。
 import { fetchChatList, fetchChat, fetchProfile, sendMessage, lastText, tk, sameLast } from "./toukare.js";
-import { makeDrafts, cachedDrafts, makeNudge, SCHED } from "./assist.js";
+import { makeDrafts, cachedDrafts, makeNudge, SCHED, APPO_HINT, detectAppo } from "./assist.js";
 import { draftCard, carousel } from "./cards.js";
 import { trackMatches, bump as bumpStats } from "./extras.js";
 import { logAuto } from "./autolog.js";
@@ -165,6 +165,31 @@ export async function learning(env) {
   return p;
 }
 
+// アポが決まったら記録して、自分あてにメールで知らせる(メールは GitHub 側の処理が送る)
+export async function maybeAppo(env, c, real) {
+  if (real.length < 4) return;
+  const done = (await getJSON(env, "appo_list", [])) || [];
+  if (done.some((x) => x.pid === c.id)) return; // 1人につき1回
+  const last = real[real.length - 1];
+  const sig = `${real.length}:${String(last.text || "").slice(0, 40)}`;
+  if ((await env.KV.get(`appo_seen:${c.id}`)) === sig) return; // 前に判定したときから新しいメッセージがない
+  await env.KV.put(`appo_seen:${c.id}`, sig, { expirationTtl: 30 * 86400 });
+  const recent = real.slice(-6).map((m) => m.text || "").join("\n");
+  if (!APPO_HINT.test(recent)) return;
+  const appo = await detectAppo(env, c, real);
+  if (!appo) return;
+  done.push({ pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "",
+    summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false });
+  await putJSON(env, "appo_list", done.slice(-100));
+  await logAuto(env, [{ pid: c.id, name: c.name, kind: "appo", parts: [`📅 アポ決定: ${done[done.length - 1].summary}`], prev: "" }]);
+  if (env.GH_TOKEN && env.GH_REPO) {
+    await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/mail.yml/dispatches`, {
+      method: "POST", headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "toukare-bot" },
+      body: JSON.stringify({ ref: "main" }),
+    }).catch(() => {});
+  }
+}
+
 export async function precompute(env) {
   const { chats, fresh } = await refreshList(env);
   if (!fresh) return 0;
@@ -198,6 +223,7 @@ export async function precompute(env) {
       if (!page) return;
       known[c.id] = lastText(page.messages);
       const real = page.messages.filter((m) => m.from !== "system");
+      await maybeAppo(env, c, real).catch(() => {});
       if (!real.length) {
         // まだどちらも送っていない相手を AI オンにしたとき: 1通目(決まった挨拶 + プロフィールに触れた一言)を送る
         const opener = await env.KV.get("opener_text");

@@ -1,0 +1,31 @@
+name: mail
+# アポ(デートの日時)が決まったときに、自分あてにメールで知らせる(Worker から呼ばれる。3時間ごとの定期チェックでも送る)
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: mail
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - id: c
+        run: echo "ok=${{ secrets.CONFIG != '' || secrets.TOUKARE_EMAIL != '' }}" >> "$GITHUB_OUTPUT"
+  run:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 設定を読み込む
+        run: bash scripts/load_config.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests
+      - run: python -m bot.mailer

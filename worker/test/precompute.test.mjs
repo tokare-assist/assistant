@@ -154,3 +154,28 @@ test("公式のお知らせは、AIオンになっていても返信しない", 
   assert.deepEqual(srv.log.opened, []);
   NOW = start;
 });
+
+test("日時が決まったら、アポとして1回だけ記録する(メール用の行列に積む)", async () => {
+  const start = NOW;
+  const chats = { 1: { name: "A", messages: [msg("me", "こんにちは", 5 * H), msg("them", "よろしくです", 4 * H), msg("me", "29日の19時半とかどうかな？", 3 * H), msg("them", "それで決まりですね！楽しみにしてます", 5 * MIN)] } };
+  const { env } = setup({ enabled: { 1: true }, chats });
+  await precompute(env);
+  const list = kv(env, "appo_list");
+  assert.equal(list.length, 1);
+  assert.equal(list[0].pid, "1");
+  assert.equal(list[0].mailed, false);
+  assert.match(list[0].summary, /19:30/);
+  NOW += 20 * MIN; chats[1].messages.push({ from: "them", text: "楽しみにしてます！", at: NOW });
+  await precompute(env);
+  assert.equal(kv(env, "appo_list").length, 1, "同じ人では2回記録しない");
+  NOW = start;
+});
+
+test("まだ候補を出しただけなら、アポにしない", async () => {
+  const start = NOW;
+  const chats = { 2: { name: "B", messages: [msg("me", "こんにちは", 5 * H), msg("them", "よろしくです", 4 * H), msg("them", "来週あたり空いてますか？", 3 * H), msg("me", "火曜の19時とかどう？", 10 * MIN)] } };
+  const { env } = setup({ enabled: { 2: true }, chats });
+  await precompute(env);
+  assert.equal((kv(env, "appo_list") || []).length, 0);
+  NOW = start;
+});
