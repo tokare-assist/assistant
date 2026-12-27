@@ -24,6 +24,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: 設定を読み込む
         run: bash scripts/load_config.sh
+        env:
+          CONFIG: ${{ secrets.CONFIG }}
+          S_TOUKARE_EMAIL: ${{ secrets.TOUKARE_EMAIL }}
+          S_GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          S_GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          S_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          S_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          S_GOOGLE_CALENDAR_ICS: ${{ secrets.GOOGLE_CALENDAR_ICS }}
+          S_LINE_CHANNEL_SECRET: ${{ secrets.LINE_CHANNEL_SECRET }}
+          S_LINE_CHANNEL_TOKEN: ${{ secrets.LINE_CHANNEL_TOKEN }}
+          S_GH_TOKEN: ${{ secrets.GH_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
