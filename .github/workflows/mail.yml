@@ -2,6 +2,11 @@ name: mail
 # アポ(デートの日時)が決まったときに、自分あてにメールで知らせる(Worker から呼ばれる。3時間ごとの定期チェックでも送る)
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: "自分あてにテストメールを1通送る"
+        required: false
+        default: ""
 
 concurrency:
   group: mail
@@ -39,6 +44,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q requests
-      - run: python -m bot.mailer
+      - run: python -m bot.mailer ${{ inputs.test && '--test' || '' }}
         env:
           SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}

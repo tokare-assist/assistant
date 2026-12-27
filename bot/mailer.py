@@ -129,6 +129,25 @@ def send_queue(smtp_factory=None):
     return len(done)
 
 
+def send_test(smtp_factory=None):
+    """送信元の設定を確かめるため、自分あてに1通だけ送る"""
+    user, pw = _creds()
+    to = _me()
+    if not pw or not user or not to:
+        print("送信元か宛先が設定されていません")
+        return 0
+    make = smtp_factory or (lambda: smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30))
+    with make() as s:
+        s.login(user, pw)
+        s.sendmail(user, [to], _msg(user, to, "✅ 東カレアシスタント: メール送信のテスト",
+                   f"このメールが届いていれば、{user} からのお知らせメールは正しく送れています。\n\n— 東カレアシスタント").as_string())
+    return 1
+
+
 if __name__ == "__main__":
+    import sys
+    if "--test" in sys.argv:
+        print(f"テストメール: {send_test()}件送信")
+        sys.exit(0)
     print(f"アポのお知らせ: {send_pending()}件送信")
     print(f"お客さんへのメール: {send_queue()}件送信")
