@@ -190,7 +190,7 @@ export async function maybeAppo(env, c, real) {
   }
 }
 
-export async function precompute(env) {
+export async function precompute(env, opts = {}) {
   const { chats, fresh } = await refreshList(env);
   if (!fresh) return 0;
   if (await learning(env)) return 0;
@@ -206,7 +206,7 @@ export async function precompute(env) {
   const changed = onList.filter((c) => !due.includes(c) && !sameLast(kl[c.id], c.last));
   const rest = onList.filter((c) => !due.includes(c) && !changed.includes(c));
   const off = rest.length ? Math.floor(Date.now() / 600e3) % rest.length : 0;
-  const targets = [...due, ...changed, ...rest.slice(off), ...rest.slice(0, off)];
+  const targets = opts.only ? onList.filter((c) => c.id === opts.only) : [...due, ...changed, ...rest.slice(off), ...rest.slice(0, off)];
   const autoBefore = (await getJSON(env, "auto_reply", {})) || {};
   const auto = JSON.parse(JSON.stringify(autoBefore));
   const knownBefore = (await getJSON(env, "known_last", {})) || {};
@@ -327,4 +327,26 @@ export async function precompute(env) {
   if (sent) await bumpStats(env, { autosent: sent });
   await logAuto(env, logs);
   return made;
+}
+
+// 「今すぐ送る」: 待ち時間(15〜60分)を飛ばして、この相手にいますぐ AI の返信を送る
+export async function sendNow(env, pid) {
+  pid = String(pid);
+  const enabled = (await getJSON(env, "enabled", {})) || {};
+  if (!enabled[pid]) return { ok: false, error: "この相手は AI オフです" };
+  const page = await fetchChat(env, pid);
+  if (!page) return { ok: false, error: "トークを開けませんでした" };
+  const real = page.messages.filter((m) => m.from !== "system");
+  const last = real[real.length - 1];
+  if (!last || last.from !== "them") return { ok: false, error: "相手からの新しいメッセージがありません" };
+  const auto = (await getJSON(env, "auto_reply", {})) || {};
+  const prev = auto[pid] || {};
+  if (prev.key === "sent:" + last.id) return { ok: false, error: "このメッセージにはもう返信済みです" };
+  const herText = String(last.text || "");
+  auto[pid] = { ...prev, key: last.id, from: Date.now(), at: Date.now() - 1000, sched: SCHED.test(herText), wait: undefined, now: true };
+  await putJSON(env, "auto_reply", auto);
+  await env.KV.delete(`draft_cache:${pid}`).catch(() => {}); // 付箋など最新の指示で作り直す
+  await precompute(env, { only: pid });
+  const after = ((await getJSON(env, "auto_reply", {})) || {})[pid] || {};
+  return after.key === "sent:" + last.id ? { ok: true } : { ok: false, error: after.err || (after.wait === "disclosure" ? "プロフィールに AI の手伝いの一文がないため送れません" : "送れませんでした。少し待ってもう一度押してください") };
 }

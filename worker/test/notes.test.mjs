@@ -1,0 +1,65 @@
+// 付箋(その子だけへの指示)と「今すぐ送る」のテスト
+import test from "node:test";
+import assert from "node:assert/strict";
+import { precompute, sendNow } from "../src/fast.js";
+import { makeEnv, kv, fakeServer } from "./fake.mjs";
+
+const MIN = 60e3, H = 3600e3;
+const NOW = Date.UTC(2026, 11, 27, 5, 0); // 日本時間 14:00
+Date.now = () => NOW;
+Math.random = () => 0.5;
+const msg = (from, text, ago) => ({ from, text, at: NOW - ago });
+
+function setup(chats, extra = {}) {
+  const env = makeEnv({
+    session_storage: { cookies: [] },
+    assist_ctx: { system: "あなたは返信アシスタントです", model: "claude-sonnet-5-5" },
+    enabled: { 1: true }, profile_ai: { ok: true, at: NOW }, ...extra,
+  });
+  const srv = fakeServer({ chats, now: () => NOW });
+  const prompts = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes("api.anthropic.com")) prompts.push(opts.body || "");
+    return srv.fetch(url, opts);
+  };
+  return { env, srv, prompts };
+}
+
+test("付箋の指示は、その相手の返信案を作るときだけ AI に渡る", async () => {
+  const chats = {
+    1: { name: "A", messages: [msg("me", "週末は何してますか？", 2 * H), msg("them", "カフェ巡りしてます", 5 * MIN)] },
+  };
+  const { env, prompts } = setup(chats, { "notes:1": [{ id: "n1", mid: "11", quote: "カフェ巡りしてます", text: "ここで誘うべし。場所は代々木上原", at: NOW }] });
+  await precompute(env);
+  const p = prompts.find((b) => b.includes("submit_drafts"));
+  assert.ok(p && p.includes("ここで誘うべし。場所は代々木上原"), "付箋の文が入る");
+  assert.ok(p.includes("付箋"), "本人からの指示として渡す");
+});
+
+test("付箋がない相手には何も足さない", async () => {
+  const { env, prompts } = setup({ 1: { name: "A", messages: [msg("me", "よろしく", 2 * H), msg("them", "よろしくです", 5 * MIN)] } });
+  await precompute(env);
+  assert.ok(prompts.length && !prompts.some((b) => b.includes("付箋")));
+});
+
+test("今すぐ送る: 待ち時間を飛ばしてその場で送る", async () => {
+  const chats = { 1: { name: "A", messages: [msg("me", "週末は何してますか？", 2 * H), msg("them", "カフェ巡りしてます", 2 * MIN)] } };
+  const { env, srv } = setup(chats);
+  await precompute(env);
+  assert.equal(srv.log.posted.length, 0, "ふだんは15〜60分待つ");
+  assert.ok(kv(env, "auto_reply")["1"].at > NOW + 10 * MIN);
+  const r = await sendNow(env, 1);
+  assert.deepEqual(r, { ok: true });
+  assert.deepEqual(srv.log.posted.map((p) => p.text), ["了解です！"]);
+  const again = await sendNow(env, 1);
+  assert.equal(again.ok, false, "同じメッセージに二重には送らない");
+  assert.equal(srv.log.posted.length, 1);
+});
+
+test("今すぐ送る: AIオフの相手・相手の番でないときは送らない", async () => {
+  const { env, srv } = setup({ 1: { name: "A", messages: [msg("them", "こんにちは", 2 * H), msg("me", "こんにちは！", 1 * H)] } }, { enabled: {} });
+  assert.equal((await sendNow(env, 1)).ok, false);
+  env.store.set("enabled", JSON.stringify({ 1: true }));
+  assert.equal((await sendNow(env, 1)).ok, false);
+  assert.equal(srv.log.posted.length, 0);
+});

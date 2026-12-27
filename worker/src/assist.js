@@ -223,6 +223,32 @@ export async function assistApi(req, env, url) {
     }
     return json({ text: (await env.KV.get("opener_text")) || "" });
   }
+  // 付箋: トークの特定のメッセージに「ここで誘うべし」などの指示を貼る(その相手だけに効く)
+  if (url.pathname === "/assist/notes") {
+    const pid = String(url.searchParams.get("pid") || "");
+    if (req.method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const id = String(b.pid || pid);
+      if (!/^\d+$/.test(id)) return json({ error: "pid" }, 400);
+      let list = (await getJSON(env, `notes:${id}`, [])) || [];
+      if (b.del) list = list.filter((n) => n.id !== b.del);
+      else {
+        const text = String(b.text || "").trim().slice(0, 300);
+        if (!text) return json({ error: "空です" }, 400);
+        list.push({ id: crypto.randomUUID().slice(0, 8), mid: String(b.mid || ""), quote: String(b.quote || "").slice(0, 80), text, at: Date.now() });
+        list = list.slice(-20);
+      }
+      await env.KV.put(`notes:${id}`, JSON.stringify(list));
+      await env.KV.delete(`draft_cache:${id}`).catch(() => {}); // 次の返信から付箋を反映
+      return json({ notes: list });
+    }
+    return json({ notes: (await getJSON(env, `notes:${pid}`, [])) || [] });
+  }
+  if (url.pathname === "/assist/sendnow" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const { sendNow } = await import("./fast.js");
+    return json(await sendNow(env, b.pid));
+  }
   if (url.pathname === "/assist/stats") return statsPage(env, url);
 
   if (url.pathname === "/assist/event" && req.method === "POST") {
@@ -651,7 +677,10 @@ export async function makeDrafts(env, { pid, partner, messages, profile, photo, 
     await refreshCalendar(env).catch(() => false);
   }
   const samples = await getJSON(env, "style_samples", []);
-  const text = buildPrompt({ partner, messages, profile, slots: await currentSlots(env, ctx), split: true });
+  const notes = pid ? ((await getJSON(env, `notes:${pid}`, [])) || []) : [];
+  const noteBlock = notes.length ? "\n\n# この相手について、本人(あなたが代わりに書いている男性)からの指示(付箋)。最優先で従う\n"
+    + notes.map((n) => `- ${n.quote ? `「${n.quote}」のところで: ` : ""}${n.text}`).join("\n") : "";
+  const text = buildPrompt({ partner, messages, profile, slots: await currentSlots(env, ctx), split: true }) + noteBlock;
   const system = [
     { type: "text", text: ctx.system },
     { type: "text", text: stableBlock(samples, ctx.my_profile, renderKnowledge(await getKnowledge(env), ctx.stats || ""),
