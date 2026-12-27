@@ -1511,6 +1511,7 @@
 
   // 送ったメッセージは文体の見本として覚える
   const form = document.getElementById("new_message_mb4");
+  if (form) fixSend(form, box);
   if (form) {
     form.addEventListener("submit", () => {
       const t = box.value.trim();
@@ -1542,3 +1543,41 @@
 
   fitWrapper();
 })();
+
+// ---------- 送信ボタン: 1回押したら必ず1回だけ送る ----------
+// iPhone ではキーボードが出ている時に送信を押すと、指が触れた瞬間に入力欄のフォーカスが外れてキーボードが閉じ、
+// 画面がずれて指を離した位置がボタンから外れる → 送られない。これが「押したのに送られない」の原因。
+// 指が触れた瞬間にフォーカスを外させず(キーボードは出たまま)、指を離したら1回だけ送る。送信中は二度押しを無視する。
+function fixSend(form, box) {
+  const btn = form.querySelector('input[type="submit"],button[type="submit"],input[name="commit"],button:not([type="button"])');
+  if (!btn || btn.dataset.taSend) return;
+  btn.dataset.taSend = "1";
+  btn.style.touchAction = "manipulation";
+  let busy = 0, sentText = "", sx = 0, sy = 0;
+  const unlock = () => { busy = 0; btn.style.opacity = ""; };
+  const send = () => {
+    if (busy) return;
+    if (!box.value.trim()) return;
+    busy = Date.now(); sentText = box.value;
+    btn.style.opacity = ".5"; // 送信中のしるし
+    if (form.requestSubmit) form.requestSubmit(btn); else btn.click();
+  };
+  btn.addEventListener("touchstart", (e) => {
+    e.preventDefault(); e.stopPropagation(); // ここでキーボードを閉じさせない(画面がずれない)
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+  }, { passive: false, capture: true });
+  btn.addEventListener("touchend", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const t = e.changedTouches[0];
+    if (Math.hypot(t.clientX - sx, t.clientY - sy) > 30) return; // ずらして離したら送らない
+    send();
+  }, { passive: false, capture: true });
+  // 同じ文の二度送りを止める(送信中・送った直後)
+  form.addEventListener("submit", (e) => {
+    const same = box.value === sentText;
+    if (busy && same && Date.now() - busy > 50 && Date.now() - busy < 8000) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (!busy) { busy = Date.now(); sentText = box.value; btn.style.opacity = ".5"; }
+  }, true);
+  // 送れたら(入力欄が空になる/文が変わる)すぐ戻す。8秒たっても変わらなければ、失敗とみて押せるように戻す
+  setInterval(() => { if (busy && (box.value !== sentText || Date.now() - busy > 8000)) unlock(); }, 250);
+}
