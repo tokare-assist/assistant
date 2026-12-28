@@ -1,5 +1,5 @@
 // お客さん(と自分)に送るメールの文面。送るのは販売者の GitHub 側(bot/mailer.py が tokare.assist.support@gmail.com から送る)
-import { calendarLink, profileUrl, appoName } from "./assist.js";
+import { calendarLink, profileUrl, appoName, appoDisplay } from "./assist.js";
 
 export function whenText(a) {
   const m = String(a.start || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
@@ -7,13 +7,13 @@ export function whenText(a) {
     const st = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
     const en = new Date(st.getTime() + 3 * 3600e3);
     const hm = (d) => `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-    return `${st.getUTCMonth() + 1}月${st.getUTCDate()}日(${"日月火水木金土"[st.getUTCDay()]}) ${hm(st)}〜${hm(en)}`;
+    return `${st.getUTCMonth() + 1}/${st.getUTCDate()}(${"日月火水木金土"[st.getUTCDay()]}) ${hm(st)}〜${hm(en)}`;
   }
   return [a.date, a.time && `${a.time}〜`].filter(Boolean).join(" ");
 }
 
 export function appoMail(a) {
-  const lines = [`${a.name || "相手"}さんとのアポが決まりました。`, ""];
+  const lines = [`🎉 おめでとうございます！ ${appoDisplay(a)}さんとのアポが決まりました。`, ""];
   if (whenText(a)) lines.push(`日時: ${whenText(a)}`);
   if (a.place) lines.push(`場所: ${a.place}`);
   if (a.summary) lines.push("", a.summary);
@@ -21,7 +21,7 @@ export function appoMail(a) {
   if (cal) lines.push("", "Googleカレンダーに3時間の予定を入れる(1タップ):", cal);
   if (a.pid) lines.push("", `プロフィールはこちら: ${profileUrl(a.pid)}`);
   lines.push("", "— 東カレアシスタント", "(このメールは、あなたの東カレアシスタントから自動で届いています)");
-  return { subject: `📅 ${appoName(a)}アポ決定 ${whenText(a)} ${a.place || ""}`.trim(), body: lines.join("\n") };
+  return { subject: `🎉 アポが決まりました: ${appoDisplay(a)}さん ${whenText(a)} ${a.place || ""}`.trim(), body: lines.join("\n") };
 }
 
 export function weeklyMail(r) {
@@ -37,7 +37,18 @@ export function weeklyMail(r) {
 const escH = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // アポのお知らせ(HTML): 日時・場所、ボタン、決まるまでのやり取りをトーク風に
-export function appoHtml(a) {
+// 「このお知らせを止める」リンク(販売者の Worker で止める。署名つきなので他人は止められない)
+export async function mailSig(env, k) {
+  const tok = (await env.KV.get("assist_token")) || "";
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`mailoff:${k}:${tok}`));
+  return [...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+export async function offLink(env, k) {
+  const base = env.ORIGIN || (await env.KV.get("self_origin")) || "";
+  return base ? `${base}/lic/mailoff?k=${encodeURIComponent(k)}&s=${await mailSig(env, k)}` : "";
+}
+
+export function appoHtml(a, off = "") {
   const cal = calendarLink(a);
   const prof = a.pid ? profileUrl(a.pid) : "";
   const btn = (href, label, main) => `<a href="${escH(href)}" style="display:inline-block;margin:4px 6px 4px 0;padding:12px 18px;border-radius:24px;text-decoration:none;font-weight:bold;font-size:14px;${main ? "background:#B08D57;color:#ffffff" : "background:#ffffff;color:#6d5631;border:1px solid #B08D57"}">${label}</a>`;
@@ -48,8 +59,10 @@ export function appoHtml(a) {
   return `<div style="background:#f4efe6;padding:20px 10px;font-family:-apple-system,'Hiragino Sans','Hiragino Kaku Gothic ProN',sans-serif">
   <div style="max-width:560px;margin:0 auto">
     <div style="background:#141210;color:#f3e7c9;border-radius:16px;padding:20px;border:1px solid #B08D57">
-      <div style="font-size:13px;color:#cbb88f">📅 アポが決まりました</div>
-      <div style="font-size:22px;font-weight:bold;margin:6px 0 12px">${escH(appoName(a))}さんと${a.place ? `、${escH(a.place)}` : ""}</div>
+      <div style="font-size:15px;color:#e8c88e;font-weight:bold">🎉 おめでとうございます！アポが決まりました</div>
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:12px 0"><tr>
+        ${a.photo ? `<td style="padding-right:14px;vertical-align:middle"><img src="cid:taphoto" width="72" height="72" alt="" style="display:block;width:72px;height:72px;border-radius:50%;border:2px solid #B08D57"></td>` : ""}
+        <td style="vertical-align:middle;font-size:22px;font-weight:bold">${escH(appoDisplay(a))}さん</td></tr></table>
       ${whenText(a) ? `<div style="font-size:16px;margin:4px 0">🕖 ${escH(whenText(a))}</div>` : ""}
       ${a.place ? `<div style="font-size:16px;margin:4px 0">📍 ${escH(a.place)}</div>` : ""}
       <div style="margin-top:14px">${cal ? btn(cal, "📆 Googleカレンダーに入れる", true) : ""}${prof ? btn(prof, "👤 プロフィールはこちら", false) : ""}</div>
@@ -57,6 +70,7 @@ export function appoHtml(a) {
     ${bubbles ? `<div style="margin:18px 0 6px;font-size:14px;font-weight:bold;color:#6d5631">💬 決まるまでのやり取り</div>
     <div style="background:#efe9de;border-radius:16px;padding:12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${bubbles}</table></div>` : ""}
     <div style="font-size:11px;color:#9a8a6a;margin-top:16px">— 東カレアシスタント(このメールは、あなたの東カレアシスタントから自動で届いています)</div>
+    ${off ? `<div style="font-size:10px;color:#b3a68c;margin-top:10px;text-align:center"><a href="${escH(off)}" style="color:#b3a68c">このお知らせメールを止める</a></div>` : ""}
   </div></div>`;
 }
 

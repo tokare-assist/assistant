@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q requests
+      - run: pip install -q requests pillow
       - run: python -m bot.mailer ${{ inputs.test && '--test' || '' }}
         env:
           SENDER_APP_PASSWORD: ${{ secrets.SENDER_APP_PASSWORD }}

@@ -100,6 +100,8 @@ export async function assistApi(req, env, url) {
   if (!(await licenseState(env)).ok) return json({ error: "ご利用期限が切れています。東カレの画面の入力欄に「今月の合言葉」を入れると再開します" }, 402);
 
   if (url.pathname === "/assist/state") {
+    // 自分の Worker のアドレスを覚えておく(メールの「配信を止める」リンク用。変わったときだけ書く)
+    if (env.ORIGIN && (await env.KV.get("self_origin")) !== env.ORIGIN) await env.KV.put("self_origin", env.ORIGIN);
     return json({
       enabled: await getJSON(env, "enabled", {}),
       profileAi: !!((await getJSON(env, "profile_ai", null)) || {}).ok,
@@ -295,8 +297,9 @@ export async function assistApi(req, env, url) {
     const real = page ? page.messages.filter((m) => m.from !== "system") : [];
     Object.assign(it, fillAppo(it, real));
     it.log = real.slice(-40).map((m) => ({ me: m.from === "me", t: String(m.text || "").slice(0, 300), at: m.at || 0 }));
-    const { appoHtml, queueMail, appoMail, notifySeller } = await import("./mailtext.js");
-    it.html = appoHtml(it);
+    if (page && page.photo) it.photo = page.photo;
+    const { appoHtml, notifySeller, offLink } = await import("./mailtext.js");
+    it.html = appoHtml(it, await offLink(env, "self"));
     it.mailed = false;
     if (await notifySeller(env, "appo", it)) it.mailed = true;
     await env.KV.put("appo_list", JSON.stringify(list));
@@ -664,6 +667,11 @@ export async function makeNudge(env, partner, messages, past = []) {
 }
 
 export const appoName = (a) => String(a.realName || a.name || "").replace(/さん$/, "").trim() || "相手";
+// メールなどに出す名前: 「リリ(美咲)」のように、表示名のあとに相手が名乗った名前
+export const appoDisplay = (a) => {
+  const n = String(a.name || "").replace(/さん$/, "").trim(), r = String(a.realName || "").replace(/さん$/, "").trim();
+  return n && r && n !== r ? `${n}(${r})` : n || r || "相手";
+};
 // 押すと相手のプロフィールが開くリンク(トーク画面を開いて、ツールがプロフィールを開く)
 export const profileUrl = (pid) => `https://tokyo-calendar-date.jp/friend/chat/${pid || ""}#ta-profile`;
 // Googleカレンダーに「アポ」の予定(3時間)を1タップで入れるリンク

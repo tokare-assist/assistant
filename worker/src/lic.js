@@ -125,6 +125,7 @@ export async function licApi(req, env, url) {
   if (p === "/lic/check") return check(env, url);
   if (p === "/lic/renew" && req.method === "POST") return renew(req, env);
   if (p === "/lic/notify" && req.method === "POST") return notify(req, env);
+  if (p === "/lic/mailoff" || p === "/lic/mailon") return mailOff(env, url, p === "/lic/mailoff");
   if (p === "/lic/apply") return req.method === "POST" ? applySubmit(req, env, url) : applyPage(env, url);
   if (p === "/lic/law") return lawPage(env);
   if (p === "/lic/manual") return manualPage(); // 導入マニュアル(誰でも見られる。キーがなければツールは動かない)
@@ -137,6 +138,24 @@ export async function licApi(req, env, url) {
   return new Response("not found", { status: 404 });
 }
 
+// メールの「このお知らせメールを止める」/「再開する」(署名つきリンクだけ受け付ける)
+async function mailOff(env, url, off) {
+  const k = String(url.searchParams.get("k") || "");
+  const { mailSig, offLink } = await import("./mailtext.js");
+  const page = (msg) => new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>東カレアシスタント</title><body style="font-family:-apple-system,sans-serif;max-width:460px;margin:40px auto;padding:0 16px;color:#333;line-height:1.7">${msg}</body>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  if (!k || url.searchParams.get("s") !== (await mailSig(env, k))) return page("<p>リンクが正しくありません。メールのリンクをそのまま開いてください。</p>");
+  if (k === "self") { if (off) await env.KV.put("mail_off_self", "1"); else await env.KV.delete("mail_off_self"); }
+  else {
+    const all = (await getJSON(env, "licenses", {})) || {};
+    if (!all[k]) return page("<p>このお知らせはもう止まっています。</p>");
+    all[k].mailOff = off;
+    await env.KV.put("licenses", JSON.stringify(all));
+  }
+  const again = (await offLink(env, k)).replace("/lic/mailoff", off ? "/lic/mailon" : "/lic/mailoff");
+  return page(off ? `<p><b>お知らせメールを止めました。</b><br>アポのお知らせ・週1の成績メールは、もう届きません。ツールはこれまでどおり使えます。</p><p><a href="${again}">やっぱり受け取る</a></p>`
+    : `<p><b>お知らせメールを再開しました。</b></p><p><a href="${again}">止める</a></p>`);
+}
+
 // お客さんの Worker から「アポのお知らせ/週1の成績をメールして」。宛先はライセンスに登録されたメールアドレス
 async function notify(req, env) {
   const b = await req.json().catch(() => ({}));
@@ -146,6 +165,7 @@ async function notify(req, env) {
   if (!lic || lic.stopped) return no("unknown");
   if (!lic.email || !/@/.test(lic.email)) return no("noemail");
   if (lic.until && lic.until < jstDate()) return no("expired");
+  if (lic.mailOff) return no("off"); // お客さんが「このお知らせメールを止める」を押した
   if (!["appo", "weekly"].includes(b.kind)) return no("kind");
   // 1つのキーで1日20通まで(壊れたときに送りすぎない)
   const day = `notify_n:${key}:${jstDate()}`;
@@ -155,8 +175,11 @@ async function notify(req, env) {
   const { appoMail, weeklyMail, queueMail } = await import("./mailtext.js");
   const d = b.data || {};
   const m = b.kind === "appo" ? appoMail(d) : weeklyMail(d);
-  const html = b.kind === "appo" ? (await import("./mailtext.js")).appoHtml({ ...d, log: (d.log || []).slice(-40) }).slice(0, 60000) : "";
-  await queueMail(env, { to: lic.email, subject: m.subject.slice(0, 120), body: m.body.slice(0, 4000), html, kind: b.kind });
+  const { appoHtml, offLink } = await import("./mailtext.js");
+  const off = await offLink(env, key);
+  const html = b.kind === "appo" ? appoHtml({ ...d, log: (d.log || []).slice(-40) }, off).slice(0, 60000) : "";
+  await queueMail(env, { to: lic.email, subject: m.subject.slice(0, 120), body: m.body.slice(0, 4000) + (off ? `\n\nこのお知らせメールを止める: ${off}` : ""), html,
+    photo: /^https:\/\//.test(d.photo || "") ? d.photo : "", kind: b.kind });
   return new Response(JSON.stringify({ ok: true }), { headers: J });
 }
 

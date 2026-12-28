@@ -342,7 +342,10 @@ export async function weeklyReport(env, now = Date.now()) {
   if (!r.msgs && !r.matches && !(r.appos || []).length) return false; // 何もなかった週は送らない
   const { notifySeller, queueMail, weeklyMail } = await import("./mailtext.js");
   if (env.LICENSE_SERVER) return notifySeller(env, "weekly", r);
+  if (await env.KV.get("mail_off_self")) return false; // 「このお知らせメールを止める」を押している
   const m = weeklyMail(r);
-  await queueMail(env, { to: "self", subject: m.subject, body: m.body, kind: "weekly" }); // 販売者本人: 自分あて
+  const { offLink } = await import("./mailtext.js");
+  const off = await offLink(env, "self");
+  await queueMail(env, { to: "self", subject: m.subject, body: m.body + (off ? `\n\nこのお知らせメールを止める: ${off}` : ""), kind: "weekly" }); // 販売者本人: 自分あて
   return true;
 }

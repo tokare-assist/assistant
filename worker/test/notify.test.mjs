@@ -16,7 +16,7 @@ test("有効なキーなら、登録メールあてにアポのお知らせを�
   const q = kv(env, "mail_q");
   assert.equal(q.length, 1);
   assert.equal(q[0].to, "cust@example.com");
-  assert.ok(q[0].subject.includes("Yアポ決定"));
+  assert.ok(q[0].subject.includes("アポが決まりました: Yさん"));
   assert.ok(q[0].body.includes("calendar.google.com") && q[0].body.includes("/friend/chat/5#ta-profile"));
   assert.ok(!q[0].body.includes("東カレデート"));
 });
@@ -122,9 +122,9 @@ test("アポ: AI が時間を取りこぼしても、トークから日時を拾
   assert.equal(a.start, "2027-01-04T19:00");
   assert.ok(a.summary.includes("19:00"));
   const m = appoMail({ ...a, pid: "9", name: "リリ" });
-  assert.ok(m.body.includes("日時: 1月4日(月) 19:00〜22:00"), m.body);
+  assert.ok(m.body.includes("日時: 1/4(月) 19:00〜22:00"), m.body);
   assert.ok(m.body.includes("場所: 表参道のタイ料理屋"));
-  assert.ok(m.subject.includes("1月4日(月) 19:00〜22:00") && m.subject.includes("表参道"));
+  assert.ok(m.subject.includes("1/4(月) 19:00〜22:00") && m.subject.includes("表参道") && m.subject.includes("アポが決まりました"));
 });
 
 test("アポのお知らせ(HTML): 「プロフィールはこちら」「Googleカレンダーに入れる」のボタンと、決まるまでのやり取りをトーク風に", async () => {
@@ -135,5 +135,30 @@ test("アポのお知らせ(HTML): 「プロフィールはこちら」「Google
   assert.ok(h.includes(">📆 Googleカレンダーに入れる</a>") && h.includes("calendar.google.com"));
   assert.ok(h.includes("決まるまでのやり取り") && h.includes("1/4あたりいかがですか？"));
   assert.ok(h.includes("&lt;表参道&gt;"), "トークの文は HTML として埋め込まない");
-  assert.ok(h.includes("1月4日(月) 19:00〜22:00"));
+  assert.ok(h.includes("1/4(月) 19:00〜22:00"));
+});
+
+test("アポのメール: 「リリ(美咲)」の名前・おめでとう・写真の枠・「このお知らせメールを止める」", async () => {
+  const { appoHtml, offLink } = await import("../src/mailtext.js");
+  const env = makeEnv({ assist_token: "tok" }); env.ORIGIN = "https://seller";
+  const off = await offLink(env, "K-1");
+  assert.ok(/^https:\/\/seller\/lic\/mailoff\?k=K-1&s=[0-9a-f]{16}$/.test(off));
+  const h = appoHtml({ pid: "9", name: "リリ", realName: "美咲", photo: "https://img/x.jpg", start: "2027-01-04T19:00" }, off);
+  assert.ok(h.includes("リリ(美咲)さん") && h.includes("おめでとうございます"));
+  assert.ok(h.includes('src="cid:taphoto"'));
+  assert.ok(h.includes(">このお知らせメールを止める</a>"));
+});
+
+test("「このお知らせメールを止める」: 正しい署名のときだけ止まり、止めたお客さんには送らない", async () => {
+  const { licApi } = await import("../src/lic.js");
+  const { offLink } = await import("../src/mailtext.js");
+  globalThis.fetch = async () => new Response("{}");
+  const env = makeEnv({ assist_token: "tok", licenses: { "K-1": { email: "c@x.y", until: "2099-01-01" } } }); env.ORIGIN = "https://s";
+  const bad = await licApi(new Request("https://s/lic/mailoff?k=K-1&s=0000"), env, new URL("https://s/lic/mailoff?k=K-1&s=0000"));
+  assert.ok((await bad.text()).includes("正しくありません"));
+  const link = await offLink(env, "K-1");
+  await licApi(new Request(link), env, new URL(link));
+  assert.equal(kv(env, "licenses")["K-1"].mailOff, true);
+  const r = await (await licApi(new Request("https://s/lic/notify", { method: "POST", body: JSON.stringify({ key: "K-1", kind: "appo", data: {} }) }), env, new URL("https://s/lic/notify"))).json();
+  assert.equal(r.reason, "off");
 });

@@ -28,12 +28,44 @@ def _me():
     return os.environ.get("TOUKARE_EMAIL") or os.environ.get("GMAIL_ADDRESS") or ""
 
 
-def _msg(frm, to, subject, body, html=""):
-    if html:  # HTML(ボタン・トーク風のやり取り)とテキストの両方を入れる
+def mosaic(url, fetch=None):
+    """相手のプロフィール写真を、遠目に誰か分かるくらいのモザイクにした JPEG。取れなければ None"""
+    try:
+        import io
+        from PIL import Image
+        data = fetch(url) if fetch else __import__("requests").get(url, timeout=15).content
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        w, h = im.size
+        s = min(w, h)
+        im = im.crop(((w - s) // 2, (h - s) // 2, (w - s) // 2 + s, (h - s) // 2 + s))
+        im = im.resize((16, 16), Image.BILINEAR).resize((144, 144), Image.NEAREST)  # 16×16 マスのモザイク
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=80)
+        return out.getvalue()
+    except Exception:
+        return None
+
+
+def _msg(frm, to, subject, body, html="", photo="", fetch=None):
+    if html:  # HTML(ボタン・トーク風のやり取り・写真)とテキストの両方を入れる
+        import re
         from email.mime.multipart import MIMEMultipart
-        m = MIMEMultipart("alternative")
-        m.attach(MIMEText(body, "plain", "utf-8"))
-        m.attach(MIMEText(html, "html", "utf-8"))
+        from email.mime.image import MIMEImage
+        img = mosaic(photo, fetch) if photo and "cid:taphoto" in html else None
+        if not img:
+            html = re.sub(r'<td[^>]*><img src="cid:taphoto"[^>]*></td>', "", html)
+        alt = MIMEMultipart("alternative")
+        alt.attach(MIMEText(body, "plain", "utf-8"))
+        alt.attach(MIMEText(html, "html", "utf-8"))
+        if img:
+            m = MIMEMultipart("related")
+            m.attach(alt)
+            pic = MIMEImage(img, "jpeg")
+            pic.add_header("Content-ID", "<taphoto>")
+            pic.add_header("Content-Disposition", "inline", filename="photo.jpg")
+            m.attach(pic)
+        else:
+            m = alt
     else:
         m = MIMEText(body, "plain", "utf-8")
     m["Subject"] = Header(subject, "utf-8")
@@ -74,12 +106,19 @@ def when_text(a):
     if m:
         st = dt.datetime(*map(int, m.groups()))
         en = st + dt.timedelta(hours=3)
-        return f"{st.month}月{st.day}日({'月火水木金土日'[st.weekday()]}) {st:%H:%M}〜{en:%H:%M}"
+        return f"{st.month}/{st.day}({'月火水木金土日'[st.weekday()]}) {st:%H:%M}〜{en:%H:%M}"
     return " ".join(x for x in (a.get("date"), a.get("time") and f"{a['time']}〜") if x)
 
 
+def disp(a):
+    """「リリ(美咲)」: 表示名のあとに、相手が名乗った名前"""
+    n = (a.get("name") or "").removesuffix("さん").strip()
+    r = (a.get("realName") or "").removesuffix("さん").strip()
+    return f"{n}({r})" if n and r and n != r else (n or r or "相手")
+
+
 def _body(a):
-    lines = [f"{a.get('name') or '相手'}さんとのアポが決まりました。", ""]
+    lines = [f"🎉 おめでとうございます！ {disp(a)}さんとのアポが決まりました。", ""]
     if when_text(a):
         lines.append(f"日時: {when_text(a)}")
     if a.get("place"):
@@ -110,8 +149,7 @@ def send_pending(smtp_factory=None):
     with make() as s:
         s.login(user, pw)
         for a in todo:
-            nm = (a.get("realName") or a.get("name") or "").removesuffix("さん").strip() or "相手"
-            msg = _msg(user, to, f"📅 {nm}アポ決定 {when_text(a)} {a.get('place') or ''}".strip(), _body(a), a.get("html") or "")
+            msg = _msg(user, to, f"🎉 アポが決まりました: {disp(a)}さん {when_text(a)} {a.get('place') or ''}".strip(), _body(a), a.get("html") or "", a.get("photo") or "")
             s.sendmail(user, [to], msg.as_string())
             a["mailed"] = True
             sent += 1
@@ -138,7 +176,7 @@ def send_queue(smtp_factory=None):
                 done.add(it.get("id"))
                 continue
             try:
-                s.sendmail(frm, [to], _msg(frm, to, it.get("subject") or "", it.get("body") or "", it.get("html") or "").as_string())
+                s.sendmail(frm, [to], _msg(frm, to, it.get("subject") or "", it.get("body") or "", it.get("html") or "", it.get("photo") or "").as_string())
             except smtplib.SMTPRecipientsRefused:
                 pass  # 宛先がおかしいものは捨てる
             done.add(it.get("id"))

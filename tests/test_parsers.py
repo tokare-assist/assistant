@@ -364,9 +364,9 @@ def test_mailer_own_appo_uses_seller_address_when_set(monkeypatch):
 def test_mailer_when_text_and_subject():
     from bot import mailer
     a = {"name": "リリ", "start": "2027-01-04T19:00", "place": "表参道のタイ料理屋", "pid": "9"}
-    assert mailer.when_text(a) == "1月4日(月) 19:00〜22:00"
+    assert mailer.when_text(a) == "1/4(月) 19:00〜22:00"
     body = mailer._body(a)
-    assert "日時: 1月4日(月) 19:00〜22:00" in body and "場所: 表参道のタイ料理屋" in body
+    assert "日時: 1/4(月) 19:00〜22:00" in body and "場所: 表参道のタイ料理屋" in body
 
 
 def test_mailer_sends_html_when_present():
@@ -374,3 +374,23 @@ def test_mailer_sends_html_when_present():
     m = mailer._msg("a@b.c", "d@e.f", "件名", "本文", "<b>HTML</b>")
     raw = m.as_string()
     assert "multipart/alternative" in raw and "text/html" in raw and "text/plain" in raw
+
+
+
+def test_mailer_photo_mosaic_inline():
+    """相手の写真はモザイクにしてメールに埋め込む。取れなければ写真の欄ごと消す"""
+    import io
+    from PIL import Image
+    from bot import mailer
+    buf = io.BytesIO(); Image.new("RGB", (300, 300), (200, 120, 90)).save(buf, "JPEG")
+    html = '<td x><img src="cid:taphoto" width="72"></td><b>本文</b>'
+    raw = mailer._msg("a@b.c", "d@e.f", "件名", "本文", html, "https://x/p.jpg", fetch=lambda u: buf.getvalue()).as_string()
+    assert "multipart/related" in raw and "Content-ID: <taphoto>" in raw
+    raw2 = mailer._msg("a@b.c", "d@e.f", "件名", "本文", html, "https://x/p.jpg", fetch=lambda u: b"broken").as_string()
+    assert "cid:taphoto" not in raw2 and "related" not in raw2
+
+
+def test_mailer_display_name_with_real_name():
+    from bot import mailer
+    assert mailer.disp({"name": "リリ", "realName": "美咲"}) == "リリ(美咲)"
+    assert mailer.disp({"name": "リリ"}) == "リリ"

@@ -166,7 +166,7 @@ export async function learning(env) {
 }
 
 // アポが決まったら記録して、自分あてにメールで知らせる(メールは GitHub 側の処理が送る)
-export async function maybeAppo(env, c, real) {
+export async function maybeAppo(env, c, real, photo = "") {
   if (real.length < 4) return;
   const done = (await getJSON(env, "appo_list", [])) || [];
   if (done.some((x) => x.pid === c.id)) return; // 1人につき1回
@@ -181,12 +181,13 @@ export async function maybeAppo(env, c, real) {
   const item = { pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "", start: appo.start || "", realName: appo.name || "",
     summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false,
     // 決まるまでのやり取り(メールでトーク風に見せる)
-    log: real.slice(-40).map((m) => ({ me: m.from === "me", t: String(m.text || "").slice(0, 300), at: m.at || 0 })) };
-  const { appoHtml } = await import("./mailtext.js");
-  item.html = appoHtml(item);
+    log: real.slice(-40).map((m) => ({ me: m.from === "me", t: String(m.text || "").slice(0, 300), at: m.at || 0 })), photo: photo || "" };
+  const { appoHtml, offLink } = await import("./mailtext.js");
+  item.html = appoHtml(item, await offLink(env, "self"));
   // お客さんは販売者のアドレス(tokare.assist.support@gmail.com)から、登録したメールに届く。Gmail の設定はいらない
   const { notifySeller } = await import("./mailtext.js");
   if (await notifySeller(env, "appo", item)) item.mailed = true;
+  else if (!env.LICENSE_SERVER && (await env.KV.get("mail_off_self"))) item.mailed = true; // 持ち主が「止める」を押している
   done.push(item);
   // メール用の本文とやり取りは新しい5件だけ残す(毎分読む状態を重くしない)
   const keep = done.slice(-100).map((x, i, arr) => (i < arr.length - 5 ? { ...x, html: undefined, log: undefined } : x));
@@ -233,7 +234,7 @@ export async function precompute(env, opts = {}) {
       if (!page) return;
       known[c.id] = lastText(page.messages);
       const real = page.messages.filter((m) => m.from !== "system");
-      await maybeAppo(env, c, real).catch(() => {});
+      await maybeAppo(env, c, real, page.photo).catch(() => {});
       if (!real.length) {
         // まだどちらも送っていない相手を AI オンにしたとき: 1通目(決まった挨拶 + プロフィールに触れた一言)を送る
         const opener = await env.KV.get("opener_text");
