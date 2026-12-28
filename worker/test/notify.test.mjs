@@ -66,3 +66,25 @@ test("クラウド自動いいねの試運転: いいねは押さずに、ログ
   assert.ok(r.steps.some((x) => x.includes("いいねできる 1人") && x.includes("除外ワード 1")));
   assert.equal(posts.filter((u) => u.includes("like")).length, 0, "いいねは押さない");
 });
+
+test("クラウド自動いいね: 最初の画面が空なら一覧の1ページ目から取りに行き、条件に合う人だけいいね", async () => {
+  const { cloudTick } = await import("../src/extras.js");
+  const pages = [], likes = [];
+  globalThis.setTimeout = ((orig) => (f, ms) => orig(f, 0))(globalThis.setTimeout);
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u);
+    const body = String(o.body || "");
+    if (u.includes("/search/listed_users")) { pages.push(body); return new Response(body.includes("page=1") ? "profile_open(11) profile_open(12)" : "", { status: 200 }); }
+    if (u.includes("/search/list")) return new Response('<meta name="csrf-token" content="abc">', { status: 200 });
+    if (u.includes("show_user?id=11")) return new Response("post_like(11)", { status: 200 });
+    if (u.includes("show_user?id=12")) return new Response("喫煙 post_like(12)", { status: 200 });
+    if (u.includes("like_from_profile")) { likes.push(body); return new Response("user_buttons", { status: 200 }); }
+    return new Response("", { status: 200 });
+  };
+  const env = makeEnv({ session_storage: { cookies: [] }, cloud_like: { on: true, hour: 0, count: 50, cfg: { ng: "喫煙" } } });
+  const n = await cloudTick(env);
+  assert.equal(pages[0], "page=1", "1ページ目から");
+  assert.equal(n, 1);
+  assert.deepEqual(likes, ["id=11"], "条件で飛ばした人にはいいねしない");
+  assert.equal(kv(env, "cloud_like").done, 1);
+});

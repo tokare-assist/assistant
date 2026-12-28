@@ -174,10 +174,12 @@ export async function cloudTick(env) {
   });
   const seen = new Set((await getJSON(env, "cloud_seen", [])) || []);
   let queue = idsIn(html).filter((id) => !seen.has(id));
-  for (let k = 0; k < 2 && !queue.length; k++) {
-    c.page = (c.page || 1) + 1;
+  // 探す画面の最初の HTML には人が入っておらず、一覧はあとから読み込まれる。今のページ(最初は1ページ目)から順に取りに行き、見終わったら次のページへ
+  for (let k = 0; k < 3 && !queue.length; k++) {
+    c.page = c.page || 1;
     const r = await post("/search/listed_users", { page: c.page });
     queue = idsIn(await r.text()).filter((id) => !seen.has(id));
+    if (!queue.length) c.page++;
   }
   let liked = 0, looked = 0, skippedNow = 0;
   for (const id of queue) {
@@ -222,10 +224,17 @@ export async function cloudDryRun(env) {
   const list = await tk(env, "/search/list");
   if (loggedOut(list)) return { ok: false, steps: ["❌ 東カレのログインが切れています"] };
   const html = await list.text();
-  const ids = idsIn(html);
-  steps.push(`✅ ログイン中・探す画面を読めた(${ids.length}人)`);
-  if (!/name="csrf-token" content="[^"]+"/.test(html)) steps.push("⚠️ いいねに使う鍵(csrf)が見つからない");
-  else steps.push("✅ いいねに使う鍵(csrf)あり");
+  const csrf = (html.match(/name="csrf-token" content="([^"]+)"/) || [])[1] || "";
+  let ids = idsIn(html);
+  steps.push(`✅ ログイン中・探す画面を読めた(最初の画面に ${ids.length}人)`);
+  steps.push(csrf ? "✅ いいねに使う鍵(csrf)あり" : "⚠️ いいねに使う鍵(csrf)が見つからない");
+  if (!ids.length) { // 一覧があとから読み込まれる画面: 1ページ目を取りに行く
+    const r = await tk(env, "/search/listed_users", { method: "POST", body: new URLSearchParams({ page: 1 }).toString(),
+      headers: { ...XHR, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-CSRF-Token": csrf } });
+    const t = await r.text();
+    ids = idsIn(t);
+    steps.push(`${ids.length ? "✅" : "❌"} 一覧の1ページ目: ${ids.length}人(応答 ${r.status}・${t.length}文字)`);
+  }
   let liked = 0, can = 0, skip = {};
   for (const id of ids.slice(0, 5)) {
     const r = await tk(env, "/search/show_user?id=" + id, { headers: XHR });
