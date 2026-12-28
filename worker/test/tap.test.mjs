@@ -57,7 +57,7 @@ test("付箋に気づけるように: 相手の最新メッセージ横の「�
 
 test("探す画面に「💬 メッセージへ」ボタン(自動いいねの下)", () => {
   assert.ok(src.includes('msgFab.href = "/friend/index"'));
-  assert.ok(/#ta-lk\.withmsg\{bottom:124px\}/.test(src), "自動いいねを上にずらして、その下に置く");
+  assert.ok(src.includes("fabs.append(fab, msgFab)"), "自動いいねの下に置く");
   assert.ok(/if \(modeKey === "search"\) \{\s*msgFab/.test(src), "探す画面だけ");
 });
 
