@@ -1269,13 +1269,19 @@
     const cbH = cb && !cb.classList.contains("hide") && cb.offsetHeight ? cb.offsetHeight + 16 : 0;
     const extra = has ? panel.offsetHeight + 12 : cbH;
     const ul = document.getElementById("messages");
+    // スクロールする枠(iScroll の枠、なければ画面)のうち、下に固定された入力欄の裏に隠れている高さ。
+    // 東カレの枠は入力欄の裏まで伸びていることがあり、そのままだと一番下までスクロールしても最後のメッセージが入力欄に隠れる
+    const sc = window.myScroll;
+    const frameBottom = sc && sc.wrapper ? sc.wrapper.getBoundingClientRect().bottom : window.innerHeight;
+    const hidden = Math.max(0, Math.ceil(frameBottom - footTop()));
     const apply = (more) => {
-      if (ul) ul.style.paddingBottom = extra + more ? ulBase + extra + more + "px" : "";
+      const need = hidden + extra + 8 + more; // 隠れる分 + 右下のボタンや返信案 + すき間
+      if (ul) ul.style.paddingBottom = Math.max(ulBase, need) + "px";
       document.body.style.paddingBottom = extra ? extra + "px" : "";
       try {
-        if (window.myScroll && window.myScroll.refresh) {
-          window.myScroll.refresh();
-          if (keep) window.myScroll.scrollTo(0, window.myScroll.maxScrollY, 0);
+        if (sc && sc.refresh) {
+          sc.refresh();
+          if (keep) sc.scrollTo(0, sc.maxScrollY, 0);
         } else if (keep) {
           window.scrollTo(0, (document.scrollingElement || document.documentElement).scrollHeight); // iScroll がない画面
         }
@@ -1283,13 +1289,15 @@
     };
     apply(0);
     if (keep && ul) {
-      // 一番下まで動かしても、最後のメッセージが入力欄や右下のボタンの下に潜っていたら、その分だけ余白を足す
+      // 念のため: 一番下まで動かしても最後のメッセージが入力欄や右下のボタンにかかっていたら、その分だけ足す
       const last = [...ul.children].reverse().find((x) => x.offsetHeight);
       const limit = footTop() - (cbH && !has ? cbH : 0) - 8;
       const over = last ? Math.ceil(last.getBoundingClientRect().bottom - limit) : 0;
       if (over > 0) apply(over);
     }
   }
+  window.addEventListener("resize", () => setTimeout(fitWrapper, 200)); // 画面の向き・キーボード・ズームが変わったとき
+  setTimeout(fitWrapper, 1500); // 東カレの画面が出そろってから、もう一度合わせる
 
   function paintHint() {
     return; // 🔔 返信待ちの表示はやめた

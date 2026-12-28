@@ -102,3 +102,8 @@ test("この画面でいいねする前に「閉じると止まる・閉じて�
   assert.ok(src.includes('w.querySelector(".w-cloud").onclick = () => { w.remove(); $("ta-lkcn").click(); }'));
   assert.ok(/if \(modeKey === "search" && \$\("ta-lkcn"\)\) \{ askWhere\(\); return; \}/.test(src));
 });
+
+test("トーク: 入力欄の裏に隠れる高さぶん、いつも下に余白を足す(手でスクロールしても最後まで見える)", () => {
+  assert.ok(src.includes("const hidden = Math.max(0, Math.ceil(frameBottom - footTop()))"));
+  assert.ok(src.includes('window.addEventListener("resize", () => setTimeout(fitWrapper, 200))'));
+});
