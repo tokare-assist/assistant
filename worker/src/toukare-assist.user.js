@@ -606,9 +606,12 @@
     st.textContent = `
       #ta-lk{position:fixed;right:12px;bottom:72px;z-index:60;border:none;border-radius:22px;background:${GOLD};color:#fff;
         font-size:14px;padding:10px 14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-      #ta-lk.withmsg{bottom:124px}
-      #ta-msgfab{position:fixed;right:12px;bottom:72px;z-index:60;border:1px solid ${GOLD};border-radius:22px;background:#fff;color:${GOLD};
-        font-size:14px;font-weight:bold;padding:10px 14px;min-height:44px;box-shadow:0 2px 8px rgba(0,0,0,.25);text-decoration:none;touch-action:manipulation}
+      /* 探す画面: 自動いいねと「メッセージへ」は1つの箱に縦に並べる(位置を別々に決めると、東カレ側の文字の大きさ次第で重なる) */
+      #ta-fabs{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+      #ta-fabs > #ta-lk{position:static}
+      #ta-lk,#ta-msgfab{box-sizing:border-box;min-height:44px;line-height:1.2;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;margin:0}
+      #ta-msgfab{border:1px solid ${GOLD};border-radius:22px;background:#fff;color:${GOLD};
+        font-size:14px;font-weight:bold;padding:10px 14px;box-shadow:0 2px 8px rgba(0,0,0,.25);text-decoration:none;touch-action:manipulation}
       #ta-lks{display:none;position:fixed;left:0;right:0;bottom:0;z-index:61;background:#fffaf1;border-top:1px solid #e6dcc8;
         box-shadow:0 -2px 10px rgba(0,0,0,.12);font-size:14px;color:#333;border-radius:14px 14px 0 0;flex-direction:column;max-height:46vh}
       #ta-lks.open{display:flex}
@@ -707,8 +710,10 @@
       msgFab.id = "ta-msgfab";
       msgFab.href = "/friend/index";
       msgFab.textContent = "💬 メッセージへ";
-      fab.classList.add("withmsg");
-      document.body.appendChild(msgFab);
+      const fabs = document.createElement("div");
+      fabs.id = "ta-fabs";
+      fabs.append(fab, msgFab); // 縦に並ぶので、どちらの大きさが変わっても重ならない
+      document.body.appendChild(fabs);
     }
     const $ = (id) => document.getElementById(id);
     $("ta-lkn").value = cfg.count;

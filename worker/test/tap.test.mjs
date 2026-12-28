@@ -72,3 +72,10 @@ test("⚙️ アシスタント: 押した瞬間に「開いています…」�
   assert.ok(/if \(sb\.dataset\.busy\) return;/.test(src));
   assert.ok(src.includes('window.addEventListener("pageshow", sbReset)'));
 });
+
+test("探す画面の「自動いいね」と「メッセージへ」は1つの箱に縦並び(別々に位置を決めると重なる)", () => {
+  assert.ok(src.includes("#ta-fabs{position:fixed;") && src.includes("flex-direction:column") && src.includes("gap:10px"));
+  assert.ok(src.includes("fabs.append(fab, msgFab)"));
+  assert.ok(!src.includes("#ta-lk.withmsg"), "古い、別々の位置指定は残さない");
+  assert.ok(/#ta-lk,#ta-msgfab\{box-sizing:border-box;min-height:44px/.test(src), "高さは枠込みで44px");
+});
