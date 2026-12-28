@@ -79,3 +79,14 @@ test("探す画面の「自動いいね」と「メッセージへ」は1つの�
   assert.ok(!src.includes("#ta-lk.withmsg"), "古い、別々の位置指定は残さない");
   assert.ok(/#ta-lk,#ta-msgfab\{box-sizing:border-box;min-height:44px/.test(src), "高さは枠込みで44px");
 });
+
+test("付箋: どのメッセージ(相手・自分)でもタップで「📝 AIに指示」。右下の「📝 付箋」ボタンはなくした", () => {
+  assert.ok(src.includes("paintNoteHint(lpLi)"), "タップしたメッセージに出す");
+  assert.ok(!src.includes('class="ta-addnote"'), "用途の分かりにくい右下のボタンはない");
+  assert.ok(!/paintNoteHint\(\);/.test(src), "相手の最新メッセージにだけ勝手に出すことはしない");
+});
+
+test("状態の取り直しは1分に1回だけ・画面を見ていない間は取りに行かない(KV の読み込みを減らす)", () => {
+  assert.ok(src.includes("if (!document.hidden) loadState().then(tickTimers)"));
+  assert.ok(!src.includes("setInterval(() => loadState().then(paintNow), 60000)"));
+});

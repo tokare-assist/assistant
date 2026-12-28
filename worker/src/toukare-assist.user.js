@@ -415,7 +415,7 @@
     });
   }
   setInterval(tickTimers, 1000);
-  setInterval(() => loadState().then(tickTimers), 60 * 1000); // 送ったら消えるように1分ごとに取り直す
+  setInterval(() => { if (!document.hidden) loadState().then(tickTimers); }, 60 * 1000); // 送ったら消えるように1分ごとに取り直す(画面を見ていない間は取りに行かない)
 
   // ---------- メッセージ一覧: オン/オフと🔔 ----------
   function decorateList() {
@@ -1206,7 +1206,10 @@
     if (!has) mini = false;
     panel.classList.toggle("open", has && !mini);
     panel.classList.toggle("mini", has && mini);
-    const pad = has ? panel.offsetHeight + 12 + "px" : "";
+    // 右下の「📝 付箋」「⚡ 今すぐ送る」が出ている間は、その高さぶん下をあけて、最新のメッセージに重ねない
+    const cb = document.getElementById("ta-chatbar");
+    const cbH = cb && !cb.classList.contains("hide") && cb.offsetHeight ? cb.offsetHeight + 16 : 0;
+    const pad = has ? panel.offsetHeight + 12 + "px" : cbH ? cbH + "px" : "";
     const ul = document.getElementById("messages");
     if (ul) ul.style.paddingBottom = pad;
     document.body.style.paddingBottom = pad;
@@ -1346,35 +1349,38 @@
       if (!text) { ta.focus(); return; }
       box.querySelector(".ok").disabled = true;
       api("/assist/notes", { pid, mid: li ? li.id.replace("message_", "") : "", quote: q, text })
-        .then((r) => { notes = r.notes || []; paintNotes(); paintNoteHint(); box.remove(); document.getElementById("ta-coach")?.remove(); try { localStorage.setItem("ta_note_coach", "9"); } catch (e) {} })
+        .then((r) => { notes = r.notes || []; paintNotes(); box.remove(); document.getElementById("ta-coach")?.remove(); try { localStorage.setItem("ta_note_coach", "9"); } catch (e) {} })
         .catch((e) => { box.querySelector(".ok").disabled = false; alert(e.message || "貼れませんでした"); });
     });
   }
   // 長押し(0.5秒)で、そのメッセージに付箋を貼る
   const msgs = document.getElementById("messages");
   if (msgs) {
-    let lpT = null, lpX = 0, lpY = 0;
+    let lpT = null, lpX = 0, lpY = 0, lpLi = null;
     msgs.addEventListener("touchstart", (e) => {
       const li = e.target.closest && e.target.closest('#messages > li[id^="message_"]');
-      if (!li) return;
+      if (!li || (e.target.closest && e.target.closest(".ta-notehint"))) return;
+      lpLi = li;
       const t = e.touches[0]; lpX = t.clientX; lpY = t.clientY;
       lpT = setTimeout(() => { lpT = null; if (navigator.vibrate) navigator.vibrate(15); editNote(li); }, 500);
     }, { passive: true });
     const cancelLp = (e) => { if (!lpT) return; const t = e.touches && e.touches[0]; if (!t || Math.hypot(t.clientX - lpX, t.clientY - lpY) > 10) { clearTimeout(lpT); lpT = null; } };
     msgs.addEventListener("touchmove", cancelLp, { passive: true });
-    msgs.addEventListener("touchend", () => { if (lpT) { clearTimeout(lpT); lpT = null; } }, { passive: true });
+    // 軽くタップしたメッセージ(相手のでも自分のでも)の横に「📝 AIに指示」を出す
+    msgs.addEventListener("touchend", () => { if (lpT) { clearTimeout(lpT); lpT = null; paintNoteHint(lpLi); } }, { passive: true });
+    msgs.addEventListener("click", (e) => { const li = e.target.closest && e.target.closest('#messages > li[id^="message_"]'); if (li && !e.target.closest(".ta-notehint")) paintNoteHint(li); }); // パソコン
     msgs.addEventListener("contextmenu", (e) => { const li = e.target.closest && e.target.closest('#messages > li[id^="message_"]'); if (li) { e.preventDefault(); editNote(li); } }); // パソコンは右クリック
   }
-  // 上のバー: 「📝 付箋」と「⚡ 今すぐ送る」
+  // 右下: 「⚡ 今すぐ送る」(自動返信を待っている相手だけ)
   const cbar = document.createElement("div");
   cbar.id = "ta-chatbar";
-  cbar.innerHTML = '<button class="ta-addnote" title="メッセージ長押しでも貼れます">📝 付箋</button><button class="ta-now" hidden>⚡ 今すぐ送る</button>';
+  cbar.innerHTML = '<button class="ta-now" hidden>⚡ 今すぐ送る</button>';
   document.body.appendChild(cbar);
+  setTimeout(fitWrapper, 0); // 付箋ボタンの高さぶん、下をあける
   // 返信案のシートが開いている間は引っ込める(かぶらないように)
   new MutationObserver(() => cbar.classList.toggle("hide", panel.classList.contains("open"))).observe(panel, { attributes: true, attributeFilter: ["class"] });
-  cbar.querySelector(".ta-addnote").addEventListener("click", () => editNote(lastHerLi()));
   const nowBtn = cbar.querySelector(".ta-now");
-  const paintNow = () => { nowBtn.hidden = !(state.enabled && state.enabled[pid] && state.auto && state.auto[pid] && state.auto[pid].at); };
+  const paintNow = () => { nowBtn.hidden = !(state.enabled && state.enabled[pid] && state.auto && state.auto[pid] && state.auto[pid].at); fitWrapper(); };
   nowBtn.addEventListener("click", () => {
     nowBtn.disabled = true; nowBtn.textContent = "⚡ 送っています…";
     api("/assist/sendnow", { pid }).then((r) => {
@@ -1383,30 +1389,30 @@
     }).catch((e) => { nowBtn.disabled = false; nowBtn.textContent = "⚡ 今すぐ送る"; alert(e.message || "送れませんでした"); });
   });
   loadState().then(paintNow);
-  setInterval(() => loadState().then(paintNow), 60000);
+  setInterval(paintNow, 60000); // 状態は上の1分ごとの取り直しで新しくなっている(二重に取りに行かない)
   // 気づいてもらう工夫: (1) 相手の最新メッセージの横に小さな「📝」 (2) 最初の数回だけ吹き出しで案内
   const nst2 = document.createElement("style");
   nst2.textContent = `
     .ta-notehint{display:inline-flex;align-items:center;gap:2px;margin:2px 0 0 6px;padding:2px 8px;min-height:26px;border:1px dashed #c9b440;border-radius:13px;
       background:#fffbe0;color:#8a7a2a;font-size:11px;vertical-align:middle;touch-action:manipulation}
-    #ta-coach{position:fixed;right:8px;bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:49;max-width:250px;background:#3d3510;color:#fff;
+    #ta-coach{position:fixed;right:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:49;max-width:250px;background:#3d3510;color:#fff;
       border-radius:12px;padding:10px 32px 10px 12px;font-size:13px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-    #ta-coach::after{content:"";position:absolute;right:34px;bottom:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#3d3510}
     #ta-coach button{position:absolute;right:4px;top:4px;border:0;background:none;color:#fff;font-size:18px;min-width:28px;min-height:28px}
-    #ta-chatbar .ta-addnote.pulse{animation:taPulse 1.4s ease-in-out 4}
-    @keyframes taPulse{0%,100%{box-shadow:0 2px 8px rgba(0,0,0,.2)}50%{box-shadow:0 0 0 6px rgba(226,201,60,.55)}}
-    @media (prefers-reduced-motion:reduce){#ta-chatbar .ta-addnote.pulse{animation:none}}`;
+`;
   document.head.appendChild(nst2);
-  function paintNoteHint() {
+  function paintNoteHint(li) {
+    const was = document.querySelector(".ta-notehint");
+    const same = was && li && was.dataset.for === li.id;
     document.querySelectorAll(".ta-notehint").forEach((x) => x.remove());
-    const li = lastHerLi();
-    const body = li && li.querySelector('div[style*="word-break"]');
-    if (!body || notes.some((n) => li.id === "message_" + n.mid)) return;
+    if (!li || same) return; // 同じメッセージをもう一度タップしたら引っ込める
+    const body = li.querySelector('div[style*="word-break"]');
+    if (!body) return;
     const b = document.createElement("button");
     b.className = "ta-notehint";
     b.textContent = "📝 AIに指示";
     b.setAttribute("aria-label", "このメッセージに付箋を貼ってAIに指示する");
-    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); editNote(li); });
+    b.dataset.for = li.id;
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); b.remove(); editNote(li); });
     body.after(b);
   }
   let coachN = 0; try { coachN = +localStorage.getItem("ta_note_coach") || 0; } catch (e) {}
@@ -1414,16 +1420,13 @@
     try { localStorage.setItem("ta_note_coach", String(coachN + 1)); } catch (e) {}
     const c = document.createElement("div");
     c.id = "ta-coach";
-    c.innerHTML = "<b>📝 付箋でAIに指示できます</b><br>メッセージを長押しか「📝 AIに指示」で、「ここで誘って」「お店はこっちで決めて」などを貼ると、AI が次の返信から従います<button aria-label=\"閉じる\">×</button>";
+    c.innerHTML = "<b>📝 付箋でAIに指示できます</b><br>相手のでも自分のでも、メッセージをタップすると「📝 AIに指示」が出ます。「ここで誘って」「この言い方はなし」などを貼ると、AI が次の返信から従います<button aria-label=\"閉じる\">×</button>";
     const close = () => { c.remove(); try { localStorage.setItem("ta_note_coach", "9"); } catch (e) {} };
     c.querySelector("button").addEventListener("click", close);
     document.body.appendChild(c);
-    cbar.querySelector(".ta-addnote").classList.add("pulse");
     setTimeout(() => c.remove(), 12000);
   }
-  new MutationObserver(() => { if (!document.querySelector(".ta-notehint")) paintNoteHint(); })
-    .observe(document.getElementById("messages") || document.body, { childList: true });
-  api("/assist/notes?pid=" + pid).then((r) => { notes = r.notes || []; paintNotes(); paintNoteHint(); }).catch(() => paintNoteHint());
+  api("/assist/notes?pid=" + pid).then((r) => { notes = r.notes || []; paintNotes(); }).catch(() => {});
   // 開いたトークの最後のメッセージを「本人が見た」として覚えておく(裏の処理が既読をつけないように)
   setTimeout(() => {
     const real = readMessages().filter((m) => m.from !== "system");
