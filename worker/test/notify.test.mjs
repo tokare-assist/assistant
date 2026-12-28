@@ -47,3 +47,22 @@ test("週1の成績: 月曜10時台に1回だけ。お客さんは販売者に�
   assert.equal(await weeklyReport(makeEnv({ auto_log: log }), MON10 + 86400e3), false, "月曜以外は送らない");
   assert.equal(await weeklyReport(makeEnv({ auto_log: [] }), MON10), false, "何もない週は送らない");
 });
+
+test("クラウド自動いいねの試運転: いいねは押さずに、ログイン・一覧・プロフィール・条件を確かめる", async () => {
+  const { cloudDryRun } = await import("../src/extras.js");
+  const posts = [];
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u);
+    if ((o.method || "GET") === "POST") posts.push(u);
+    if (u.includes("/search/list")) return new Response('<meta name="csrf-token" content="abc"> profile_open(1) profile_open(2)', { status: 200 });
+    if (u.includes("show_user?id=1")) return new Response("初回デート費用 男性が全て支払う post_like(1)", { status: 200 });
+    if (u.includes("show_user?id=2")) return new Response("喫煙 post_like(2)", { status: 200 });
+    return new Response("", { status: 200 });
+  };
+  const env = makeEnv({ session_storage: { cookies: [] }, cloud_like: { on: true, hour: 22, count: 50, cfg: { ng: "喫煙", noPay: false } } });
+  const r = await cloudDryRun(env);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(r.steps.some((x) => x.includes("ログイン中") && x.includes("2人")));
+  assert.ok(r.steps.some((x) => x.includes("いいねできる 1人") && x.includes("除外ワード 1")));
+  assert.equal(posts.filter((u) => u.includes("like")).length, 0, "いいねは押さない");
+});

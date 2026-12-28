@@ -695,7 +695,9 @@
         <label class="row"><input type="checkbox" id="ta-cl"><span>スマホを閉じていても、毎晩この条件で回す（1時間に約50人のペース）</span></label>
         <div class="row">時刻 <select id="ta-clh">${[18, 19, 20, 21, 22, 23].map((h) => `<option value="${h}">${h}時ごろ</option>`).join("")}</select>
           人数 <input type="number" min="1" max="500" id="ta-cln"> 人</div>
-        <div class="note" id="ta-cll"></div>` : ""}
+        <div class="note" id="ta-cll"></div>
+        <button type="button" id="ta-clt" style="margin-top:6px;border:1px solid #B08D57;background:#fff;color:#6d5631;border-radius:16px;min-height:36px;padding:0 12px;font-size:13px">🔍 試運転(いいねは押さない)</button>
+        <div class="note" id="ta-clr" style="white-space:pre-line"></div>` : ""}
         <div class="note" style="margin-top:8px">プロフィールを1人ずつ読んで、条件に合う人だけに${M.btn}します。動いている間は画面を開いたままにしてください。</div>
       </div>
       <div class="ft"><button class="go" id="ta-lkg">スタート</button></div>`;
@@ -738,6 +740,16 @@
           .catch(() => { $("ta-cll").textContent = "保存できませんでした。もう一度どうぞ"; });
       };
       ["ta-cl", "ta-clh", "ta-cln"].forEach((k) => $(k).addEventListener("change", saveCloud));
+      // 試運転: クラウドから東カレにつながるか・条件で何人飛ばすかを、いいねせずに確かめる
+      $("ta-clt").addEventListener("click", () => {
+        readCfg();
+        $("ta-clt").disabled = true; $("ta-clr").textContent = "⏳ クラウドから東カレを見ています…";
+        api("/assist/cloud", { on: $("ta-cl").checked, hour: +$("ta-clh").value, count: +$("ta-cln").value || 50, cfg })
+          .then(() => api("/assist/cloud/test"))
+          .then((r) => { $("ta-clr").textContent = (r.steps || []).join("\n"); })
+          .catch(() => { $("ta-clr").textContent = "試運転できませんでした。もう一度どうぞ"; })
+          .finally(() => { $("ta-clt").disabled = false; });
+      });
     }
     const bg = document.createElement("div");
     bg.id = "ta-lkbg";

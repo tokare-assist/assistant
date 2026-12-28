@@ -214,6 +214,36 @@ export async function cloudTick(env) {
   return liked;
 }
 
+// クラウド自動いいねの試運転: いいねは押さずに、ログイン・一覧・プロフィール読み込み・条件判定まで通るかだけ確かめる
+export async function cloudDryRun(env) {
+  const c = await getCloud(env);
+  const cfg = c.cfg || {};
+  const steps = [];
+  const list = await tk(env, "/search/list");
+  if (loggedOut(list)) return { ok: false, steps: ["❌ 東カレのログインが切れています"] };
+  const html = await list.text();
+  const ids = idsIn(html);
+  steps.push(`✅ ログイン中・探す画面を読めた(${ids.length}人)`);
+  if (!/name="csrf-token" content="[^"]+"/.test(html)) steps.push("⚠️ いいねに使う鍵(csrf)が見つからない");
+  else steps.push("✅ いいねに使う鍵(csrf)あり");
+  let liked = 0, can = 0, skip = {};
+  for (const id of ids.slice(0, 5)) {
+    const r = await tk(env, "/search/show_user?id=" + id, { headers: XHR });
+    if (loggedOut(r)) { steps.push("❌ プロフィールを開いたらログインが切れた"); break; }
+    const raw = await r.text();
+    if (!raw.includes(`post_like(${id})`)) { liked++; continue; }
+    const text = plainText(raw);
+    let why = skipReason(cfg, text);
+    if (!why && cfg.ai) {
+      try { const f = await fitScore(env, { text: text.slice(0, 3000), prefs: cfg.aiPrefs }); if (f.score < (cfg.aiMin ?? 60)) why = `AI相性(${f.score}点)`; } catch (e) { why = "AI判定エラー"; }
+    }
+    if (why) skip[why] = (skip[why] || 0) + 1; else can++;
+  }
+  steps.push(`✅ プロフィール5人を読めた: いいねできる ${can}人・条件で飛ばす ${Object.values(skip).reduce((a, b) => a + b, 0)}人${Object.keys(skip).length ? `(${Object.entries(skip).map(([k, v]) => `${k} ${v}`).join("・")})` : ""}・いいね済み ${liked}人`);
+  steps.push(`設定: ${c.on ? `オン(毎晩${c.hour}時ごろ・${c.count}人)` : "オフ"}${c.last ? ` / 最後の実行: ${c.last.at} ${c.last.result}` : ""}`);
+  return { ok: true, steps };
+}
+
 // ---------- 新しいマッチ: 一覧に初めて出た人を記録し、1通目の案を先に作っておく ----------
 const MAX_FIRST = 4;
 export async function trackMatches(env, chats) {

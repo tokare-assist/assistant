@@ -276,6 +276,7 @@ export async function assistApi(req, env, url) {
     }
   }
 
+  if (url.pathname === "/assist/cloud/test") return json(await (await import("./extras.js")).cloudDryRun(env));
   if (url.pathname === "/assist/cloud") {
     if (req.method === "POST") return json(await setCloud(env, await req.json()));
     return json(await getCloud(env));
