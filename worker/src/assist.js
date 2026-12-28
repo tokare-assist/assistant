@@ -276,6 +276,14 @@ export async function assistApi(req, env, url) {
     }
   }
 
+  if (url.pathname === "/assist/cloud/now" && req.method === "POST") {
+    const { startCloudNow, cloudTick } = await import("./extras.js");
+    const body = await req.json();
+    const c = await startCloudNow(env, body);
+    // 1回目はすぐ始める(返事は待たせない)。次からは10分ごとの定期実行が続きを回す
+    if (!body.stop) { const run = cloudTick(env).catch(() => 0); if (env.CTX && env.CTX.waitUntil) env.CTX.waitUntil(run); }
+    return json(c);
+  }
   if (url.pathname === "/assist/cloud/test") return json(await (await import("./extras.js")).cloudDryRun(env));
   if (url.pathname === "/assist/cloud") {
     if (req.method === "POST") return json(await setCloud(env, await req.json()));

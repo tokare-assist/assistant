@@ -22,6 +22,7 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     env.ORIGIN = url.origin;
+    env.CTX = ctx; // 返事を返したあとも続ける処理(クラウドの今すぐいいね)に使う
     if (url.pathname.startsWith("/assist/")) return assistApi(req, env, url);
     if (url.pathname.startsWith("/lic/")) return licApi(req, env, url);
     if (url.pathname.startsWith("/api/kv/")) return kvApi(req, env, url);

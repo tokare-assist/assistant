@@ -630,6 +630,8 @@
       #ta-lks input[type=text]{flex:1;min-width:0;font-size:16px;padding:4px 6px;border:1px solid #e6dcc8;border-radius:8px}
       #ta-lks input[type=checkbox]{width:20px;height:20px;accent-color:${GOLD}}
       #ta-lks .go{width:100%;border:none;border-radius:20px;background:${GOLD};color:#fff;font-size:15px;padding:10px}
+      #ta-lks .go small{display:block;font-size:11px;font-weight:normal;opacity:.9}
+      #ta-lks .go2{width:100%;margin-top:6px;border:1px solid ${GOLD};border-radius:20px;background:#fff;color:#6d5631;font-size:13px;padding:8px}
       #ta-lkc{margin-left:auto;width:32px;height:32px;border:none;background:transparent;color:#999;font-size:24px;line-height:32px;padding:0}
       /* 開いている間だけ画面全体を覆う透明な膜。外を1回タップしたら閉じるだけで、下の画面には触れない */
       #ta-lkbg{display:none;position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.12)}
@@ -700,7 +702,9 @@
         <div class="note" id="ta-clr" style="white-space:pre-line"></div>` : ""}
         <div class="note" style="margin-top:8px">プロフィールを1人ずつ読んで、条件に合う人だけに${M.btn}します。動いている間は画面を開いたままにしてください。</div>
       </div>
-      <div class="ft"><button class="go" id="ta-lkg">スタート</button></div>`;
+      <div class="ft">${modeKey === "search" ? `<button class="go" id="ta-lkcn">☁️ クラウドで今すぐスタート<small>画面を閉じても大丈夫です</small></button>
+        <div class="note" id="ta-lkcs" style="margin:6px 0;text-align:center"></div>
+        <button class="go2" id="ta-lkg">この画面でスタート(画面を開いたまま)</button>` : '<button class="go" id="ta-lkg">スタート</button>'}</div>`;
     const run = document.createElement("div");
     run.id = "ta-lkr";
     run.innerHTML = `<div class="bar"><div id="ta-lkt">準備中…</div><div class="meter"><i id="ta-lkm"></i></div><div class="msg" id="ta-lkx"></div></div><button id="ta-lks2">停止</button>`;
@@ -740,6 +744,29 @@
           .catch(() => { $("ta-cll").textContent = "保存できませんでした。もう一度どうぞ"; });
       };
       ["ta-cl", "ta-clh", "ta-cln"].forEach((k) => $(k).addEventListener("change", saveCloud));
+      // ☁️ クラウドで今すぐ: サーバーがいいねするので、画面を閉じても進む
+      const nowOn = (c) => c && c.now && !c.now.end && c.now.done < c.now.count;
+      const paintCloudNow = (c) => {
+        if (nowOn(c)) {
+          fab.textContent = `☁️ いいね中 ${c.now.done}/${c.now.count}`;
+          $("ta-lkcs").innerHTML = `☁️ クラウドでいいね中 ${c.now.done}/${c.now.count}人(飛ばした ${c.now.skipped || 0}人)<br>画面を閉じても大丈夫です。1時間に約50人のペースで進みます <button type="button" id="ta-lkcx" style="border:1px solid #c0392b;color:#c0392b;background:#fff;border-radius:14px;padding:2px 10px;font-size:12px">止める</button>`;
+          $("ta-lkcx").onclick = () => api("/assist/cloud/now", { stop: true }).then(paintCloudNow);
+          $("ta-lkcn").disabled = true; $("ta-lkcn").style.opacity = ".6";
+        } else {
+          fab.textContent = M.fab;
+          $("ta-lkcs").textContent = c && c.now && c.now.end ? `前回のクラウド: ${c.now.done}/${c.now.count}人にいいね` : "";
+          $("ta-lkcn").disabled = false; $("ta-lkcn").style.opacity = "";
+        }
+      };
+      api("/assist/cloud").then(paintCloudNow).catch(() => {});
+      setInterval(() => { if (!document.hidden && fab.textContent.startsWith("☁️")) api("/assist/cloud").then(paintCloudNow).catch(() => {}); }, 60000);
+      $("ta-lkcn").addEventListener("click", () => {
+        readCfg();
+        $("ta-lkcn").disabled = true;
+        api("/assist/cloud/now", { count: +$("ta-lkn").value || 50, cfg })
+          .then((c) => { paintCloudNow(c); $("ta-lkcs").innerHTML = `☁️ クラウドで${c.now.count}人へのいいねを始めました。<b>画面を閉じても大丈夫です</b>。1時間に約50人のペースで進みます`; })
+          .catch(() => { $("ta-lkcn").disabled = false; $("ta-lkcs").textContent = "始められませんでした。もう一度どうぞ"; });
+      });
       // 試運転: クラウドから東カレにつながるか・条件で何人飛ばすかを、いいねせずに確かめる
       $("ta-clt").addEventListener("click", () => {
         readCfg();

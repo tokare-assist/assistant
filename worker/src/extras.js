@@ -123,6 +123,15 @@ export async function getCloud(env) {
   return (await getJSON(env, "cloud_like", {})) || {};
 }
 
+// 「☁️ クラウドで今すぐ」を始める/止める
+export async function startCloudNow(env, body) {
+  const c = await getCloud(env);
+  if (body.stop) { if (c.now) c.now.end = Date.now(), c.now.count = c.now.done; }
+  else c.now = { at: Date.now(), count: Math.max(1, Math.min(300, parseInt(body.count, 10) || 50)), done: 0, skipped: 0, cfg: body.cfg || c.cfg || {} };
+  await putJSON(env, "cloud_like", c);
+  return c;
+}
+
 export async function setCloud(env, body) {
   const c = await getCloud(env);
   c.on = !!body.on;
@@ -155,13 +164,18 @@ function skipReason(cfg, text) {
 
 export async function cloudTick(env) {
   const c = await getCloud(env);
-  if (!c.on) return 0;
+  // 「☁️ 今すぐ」: 時刻を待たずに、決めた人数までクラウドでいいねする(6時間たったら打ち切り)
+  const now = c.now && c.now.done < c.now.count && Date.now() - c.now.at < 6 * 3600e3 ? c.now : null;
+  if (c.now && !now && !c.now.end) { c.now.end = Date.now(); await putJSON(env, "cloud_like", c); }
+  if (!now && !c.on) return 0;
   const day = today();
   if (c.day !== day) Object.assign(c, { day, done: 0, skipped: 0, page: 1 });
-  if (jst().getUTCHours() < c.hour || c.done >= c.count) return 0;
-  const cfg = c.cfg || {};
+  if (!now && (jst().getUTCHours() < c.hour || c.done >= c.count)) return 0;
+  const run = now || c; // 今回数える先(今すぐ / 毎晩)
+  const cfg = (now && now.cfg) || c.cfg || {};
   const save = async (result) => {
     c.last = { at: stamp(), result };
+    if (now && now.done >= now.count) now.end = Date.now();
     await putJSON(env, "cloud_like", c);
   };
   const list = await tk(env, "/search/list");
@@ -183,7 +197,7 @@ export async function cloudTick(env) {
   }
   let liked = 0, looked = 0, skippedNow = 0;
   for (const id of queue) {
-    if (liked >= PER_TICK || looked >= 15 || c.done >= c.count) break;
+    if (liked >= PER_TICK || looked >= 15 || run.done >= run.count) break;
     looked++;
     seen.add(id);
     const r = await tk(env, "/search/show_user?id=" + id, { headers: XHR });
@@ -199,7 +213,7 @@ export async function cloudTick(env) {
       } catch (e) { /* 判定できなければ条件だけで決める */ }
     }
     if (why) {
-      c.skipped = (c.skipped || 0) + 1;
+      run.skipped = (run.skipped || 0) + 1;
       skippedNow++;
       continue;
     }
@@ -208,11 +222,11 @@ export async function cloudTick(env) {
     const lt = lr ? await lr.text() : "";
     if (!lr || !lr.ok || !/user_buttons/.test(lt) || lt.includes(`post_like(${id})`)) continue;
     liked++;
-    c.done = (c.done || 0) + 1;
+    run.done = (run.done || 0) + 1;
   }
   if (liked || skippedNow) await bump(env, { ...(liked ? { like_cloud: liked } : {}), ...(skippedNow ? { skip_cloud: skippedNow } : {}) });
   if (looked) await putJSON(env, "cloud_seen", [...seen].slice(-5000));
-  await save(`今日 ${c.done}/${c.count}人にいいね・飛ばした ${c.skipped || 0}人`);
+  await save(now ? `今すぐ: ${now.done}/${now.count}人にいいね・飛ばした ${now.skipped || 0}人` : `今日 ${c.done}/${c.count}人にいいね・飛ばした ${c.skipped || 0}人`);
   return liked;
 }
 

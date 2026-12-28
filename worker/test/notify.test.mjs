@@ -88,3 +88,26 @@ test("クラウド自動いいね: 最初の画面が空なら一覧の1ペー�
   assert.deepEqual(likes, ["id=11"], "条件で飛ばした人にはいいねしない");
   assert.equal(kv(env, "cloud_like").done, 1);
 });
+
+test("☁️ クラウドで今すぐ: 時刻を待たずに決めた人数までいいねし、終わったら止まる(毎晩の設定がオフでも動く)", async () => {
+  const { cloudTick, startCloudNow } = await import("../src/extras.js");
+  const likes = [];
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u); const body = String(o.body || "");
+    if (u.includes("/search/listed_users")) return new Response(body.includes("page=1") ? "profile_open(21) profile_open(22) profile_open(23)" : "", { status: 200 });
+    if (u.includes("/search/list")) return new Response('<meta name="csrf-token" content="abc">', { status: 200 });
+    const m = u.match(/show_user\?id=(\d+)/); if (m) return new Response(`post_like(${m[1]})`, { status: 200 });
+    if (u.includes("like_from_profile")) { likes.push(body); return new Response("user_buttons", { status: 200 }); }
+    return new Response("", { status: 200 });
+  };
+  const env = makeEnv({ session_storage: { cookies: [] }, cloud_like: { on: false, hour: 23, count: 50 } });
+  await startCloudNow(env, { count: 2, cfg: {} });
+  assert.equal(await cloudTick(env), 2);
+  assert.equal(likes.length, 2);
+  const c = kv(env, "cloud_like");
+  assert.equal(c.now.done, 2); assert.ok(c.now.end, "終わったら印をつける");
+  assert.equal(await cloudTick(env), 0, "終わったあとは動かない(毎晩はオフのまま)");
+  await startCloudNow(env, { count: 5, cfg: {} });
+  await startCloudNow(env, { stop: true });
+  assert.equal(await cloudTick(env), 0, "止めたら動かない");
+});
