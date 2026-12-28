@@ -90,3 +90,9 @@ test("状態の取り直しは1分に1回だけ・画面を見ていない間は
   assert.ok(src.includes("if (!document.hidden) loadState().then(tickTimers)"));
   assert.ok(!src.includes("setInterval(() => loadState().then(paintNow), 60000)"));
 });
+
+test("トーク: 最後のメッセージが入力欄の下に潜ったら余白を足す・東カレの元の余白は消さない・iScroll の位置で一番下か判断", () => {
+  assert.ok(src.includes("const ulBase = "));
+  assert.ok(src.includes("if (over > 0) apply(over)"));
+  assert.ok(src.includes("return sc.y <= (sc.maxScrollY || 0) + 120"));
+});

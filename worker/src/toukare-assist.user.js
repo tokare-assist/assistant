@@ -1195,9 +1195,22 @@
   }
 
   // ボタンやパネルの高さぶん、メッセージの下に余白を足して一番下まで読めるようにする
+  // 東カレのトークは iScroll で動いているので、ページではなく iScroll の位置で「一番下を見ているか」を判断する
+  // (前はページの位置で見ていたため、いつも「一番下」と判断され、1分ごとに勝手に一番下へ戻していた)
   function nearBottom() {
+    const sc = window.myScroll;
+    if (sc && typeof sc.y === "number") return sc.y <= (sc.maxScrollY || 0) + 120;
     const doc = document.scrollingElement || document.documentElement;
     return doc.scrollHeight - (doc.scrollTop + window.innerHeight) < 120;
+  }
+  // 東カレがもともと付けている下の余白(入力欄のぶん)。これを消さないように、足すだけにする
+  const ulBase = (() => { const u = document.getElementById("messages"); return u ? parseFloat(getComputedStyle(u).paddingBottom) || 0 : 0; })();
+  // 入力欄(画面の下に固定)の上端。最後のメッセージがこれより下に潜ったら、その分だけ余白を足す
+  function footTop() {
+    const f = document.getElementById("new_message_mb4");
+    let el = f;
+    while (el && el !== document.body) { if (getComputedStyle(el).position === "fixed") return el.getBoundingClientRect().top; el = el.parentElement; }
+    return f ? f.getBoundingClientRect().top : window.innerHeight;
   }
   let mini = false; // 案を出したまま、下に小さく畳んでいる状態
   function fitWrapper() {
@@ -1209,20 +1222,27 @@
     // 右下の「📝 付箋」「⚡ 今すぐ送る」が出ている間は、その高さぶん下をあけて、最新のメッセージに重ねない
     const cb = document.getElementById("ta-chatbar");
     const cbH = cb && !cb.classList.contains("hide") && cb.offsetHeight ? cb.offsetHeight + 16 : 0;
-    const pad = has ? panel.offsetHeight + 12 + "px" : cbH ? cbH + "px" : "";
+    const extra = has ? panel.offsetHeight + 12 : cbH;
     const ul = document.getElementById("messages");
-    if (ul) ul.style.paddingBottom = pad;
-    document.body.style.paddingBottom = pad;
-    try {
-      if (window.myScroll && window.myScroll.refresh) {
-        window.myScroll.refresh();
-        if (keep) window.myScroll.scrollTo(0, window.myScroll.maxScrollY, 0);
-      }
-    } catch (e) { /* ignore */ }
-    if (keep) {
-      const last = ul && ul.lastElementChild;
-      if (last && last.scrollIntoView) last.scrollIntoView({ block: "end" });
-      window.scrollTo(0, (document.scrollingElement || document.documentElement).scrollHeight);
+    const apply = (more) => {
+      if (ul) ul.style.paddingBottom = extra + more ? ulBase + extra + more + "px" : "";
+      document.body.style.paddingBottom = extra ? extra + "px" : "";
+      try {
+        if (window.myScroll && window.myScroll.refresh) {
+          window.myScroll.refresh();
+          if (keep) window.myScroll.scrollTo(0, window.myScroll.maxScrollY, 0);
+        } else if (keep) {
+          window.scrollTo(0, (document.scrollingElement || document.documentElement).scrollHeight); // iScroll がない画面
+        }
+      } catch (e) { /* ignore */ }
+    };
+    apply(0);
+    if (keep && ul) {
+      // 一番下まで動かしても、最後のメッセージが入力欄や右下のボタンの下に潜っていたら、その分だけ余白を足す
+      const last = [...ul.children].reverse().find((x) => x.offsetHeight);
+      const limit = footTop() - (cbH && !has ? cbH : 0) - 8;
+      const over = last ? Math.ceil(last.getBoundingClientRect().bottom - limit) : 0;
+      if (over > 0) apply(over);
     }
   }
 
