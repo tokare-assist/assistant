@@ -179,12 +179,18 @@ export async function maybeAppo(env, c, real) {
   const appo = await detectAppo(env, c, real);
   if (!appo) return;
   const item = { pid: c.id, name: c.name, date: appo.date || "", time: appo.time || "", place: appo.place || "", start: appo.start || "", realName: appo.name || "",
-    summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false };
+    summary: appo.summary || [appo.date, appo.time, appo.place].filter(Boolean).join(" "), at: Date.now(), mailed: false,
+    // 決まるまでのやり取り(メールでトーク風に見せる)
+    log: real.slice(-40).map((m) => ({ me: m.from === "me", t: String(m.text || "").slice(0, 300), at: m.at || 0 })) };
+  const { appoHtml } = await import("./mailtext.js");
+  item.html = appoHtml(item);
   // お客さんは販売者のアドレス(tokare.assist.support@gmail.com)から、登録したメールに届く。Gmail の設定はいらない
   const { notifySeller } = await import("./mailtext.js");
   if (await notifySeller(env, "appo", item)) item.mailed = true;
   done.push(item);
-  await putJSON(env, "appo_list", done.slice(-100));
+  // メール用の本文とやり取りは新しい5件だけ残す(毎分読む状態を重くしない)
+  const keep = done.slice(-100).map((x, i, arr) => (i < arr.length - 5 ? { ...x, html: undefined, log: undefined } : x));
+  await putJSON(env, "appo_list", keep);
   await logAuto(env, [{ pid: c.id, name: c.name, kind: "appo", parts: [`📅 アポ決定: ${done[done.length - 1].summary}`], prev: "" }]);
   if (env.GH_TOKEN && env.GH_REPO) {
     await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/mail.yml/dispatches`, {

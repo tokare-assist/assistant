@@ -28,8 +28,14 @@ def _me():
     return os.environ.get("TOUKARE_EMAIL") or os.environ.get("GMAIL_ADDRESS") or ""
 
 
-def _msg(frm, to, subject, body):
-    m = MIMEText(body, "plain", "utf-8")
+def _msg(frm, to, subject, body, html=""):
+    if html:  # HTML(ボタン・トーク風のやり取り)とテキストの両方を入れる
+        from email.mime.multipart import MIMEMultipart
+        m = MIMEMultipart("alternative")
+        m.attach(MIMEText(body, "plain", "utf-8"))
+        m.attach(MIMEText(html, "html", "utf-8"))
+    else:
+        m = MIMEText(body, "plain", "utf-8")
     m["Subject"] = Header(subject, "utf-8")
     m["From"] = formataddr((str(Header("東カレアシスタント", "utf-8")), frm))
     m["To"] = to
@@ -60,18 +66,31 @@ def calendar_link(a):
     return "https://calendar.google.com/calendar/render?" + urlencode(q)
 
 
+def when_text(a):
+    """開始日時から「1月4日(月) 19:00〜22:00」。わからなければ日にち・時間をそのまま"""
+    import re
+    import datetime as dt
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", a.get("start") or "")
+    if m:
+        st = dt.datetime(*map(int, m.groups()))
+        en = st + dt.timedelta(hours=3)
+        return f"{st.month}月{st.day}日({'月火水木金土日'[st.weekday()]}) {st:%H:%M}〜{en:%H:%M}"
+    return " ".join(x for x in (a.get("date"), a.get("time") and f"{a['time']}〜") if x)
+
+
 def _body(a):
     lines = [f"{a.get('name') or '相手'}さんとのアポが決まりました。", ""]
-    for k, label in (("date", "日にち"), ("time", "時間"), ("place", "場所")):
-        if a.get(k):
-            lines.append(f"{label}: {a[k]}")
+    if when_text(a):
+        lines.append(f"日時: {when_text(a)}")
+    if a.get("place"):
+        lines.append(f"場所: {a['place']}")
     if a.get("summary"):
         lines += ["", a["summary"]]
     cal = calendar_link(a)
     if cal:
         lines += ["", "Googleカレンダーに3時間の予定を入れる(1タップ):", cal]
     if a.get("pid"):
-        lines += ["", f"プロフィール: {profile_url(a['pid'])}"]
+        lines += ["", f"プロフィールはこちら: {profile_url(a['pid'])}"]
     lines += ["", "— アシスタント"]
     return "\n".join(lines)
 
@@ -92,7 +111,7 @@ def send_pending(smtp_factory=None):
         s.login(user, pw)
         for a in todo:
             nm = (a.get("realName") or a.get("name") or "").removesuffix("さん").strip() or "相手"
-            msg = _msg(user, to, f"📅 {nm}アポ決定 {a.get('summary') or ''}".strip(), _body(a))
+            msg = _msg(user, to, f"📅 {nm}アポ決定 {when_text(a)} {a.get('place') or ''}".strip(), _body(a), a.get("html") or "")
             s.sendmail(user, [to], msg.as_string())
             a["mailed"] = True
             sent += 1
@@ -119,7 +138,7 @@ def send_queue(smtp_factory=None):
                 done.add(it.get("id"))
                 continue
             try:
-                s.sendmail(frm, [to], _msg(frm, to, it.get("subject") or "", it.get("body") or "").as_string())
+                s.sendmail(frm, [to], _msg(frm, to, it.get("subject") or "", it.get("body") or "", it.get("html") or "").as_string())
             except smtplib.SMTPRecipientsRefused:
                 pass  # 宛先がおかしいものは捨てる
             done.add(it.get("id"))

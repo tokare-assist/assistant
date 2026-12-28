@@ -155,7 +155,8 @@ async function notify(req, env) {
   const { appoMail, weeklyMail, queueMail } = await import("./mailtext.js");
   const d = b.data || {};
   const m = b.kind === "appo" ? appoMail(d) : weeklyMail(d);
-  await queueMail(env, { to: lic.email, subject: m.subject.slice(0, 120), body: m.body.slice(0, 4000), kind: b.kind });
+  const html = b.kind === "appo" ? (await import("./mailtext.js")).appoHtml({ ...d, log: (d.log || []).slice(-40) }).slice(0, 60000) : "";
+  await queueMail(env, { to: lic.email, subject: m.subject.slice(0, 120), body: m.body.slice(0, 4000), html, kind: b.kind });
   return new Response(JSON.stringify({ ok: true }), { headers: J });
 }
 

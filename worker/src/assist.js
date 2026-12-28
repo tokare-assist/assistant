@@ -284,6 +284,29 @@ export async function assistApi(req, env, url) {
     if (!body.stop) { const run = cloudTick(env).catch(() => 0); if (env.CTX && env.CTX.waitUntil) env.CTX.waitUntil(run); }
     return json(c);
   }
+  // アポのお知らせを作り直して送り直す(日時ややり取りが入っていなかったとき用)
+  if (url.pathname === "/assist/appo/remail" && req.method === "POST") {
+    const { pid } = await req.json();
+    const list = (await getJSON(env, "appo_list", [])) || [];
+    const it = list.find((x) => String(x.pid) === String(pid));
+    if (!it) return json({ ok: false, error: "そのアポは見つかりません" }, 404);
+    const { fetchChat } = await import("./toukare.js");
+    const page = await fetchChat(env, String(pid));
+    const real = page ? page.messages.filter((m) => m.from !== "system") : [];
+    Object.assign(it, fillAppo(it, real));
+    it.log = real.slice(-40).map((m) => ({ me: m.from === "me", t: String(m.text || "").slice(0, 300), at: m.at || 0 }));
+    const { appoHtml, queueMail, appoMail, notifySeller } = await import("./mailtext.js");
+    it.html = appoHtml(it);
+    it.mailed = false;
+    if (await notifySeller(env, "appo", it)) it.mailed = true;
+    await env.KV.put("appo_list", JSON.stringify(list));
+    if (!it.mailed && env.GH_TOKEN && env.GH_REPO) {
+      await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/mail.yml/dispatches`, {
+        method: "POST", headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "toukare-bot" },
+        body: JSON.stringify({ ref: "main" }) }).catch(() => {});
+    }
+    return json({ ok: true, summary: it.summary, start: it.start, log: it.log.length });
+  }
   if (url.pathname === "/assist/cloud/test") return json(await (await import("./extras.js")).cloudDryRun(env));
   if (url.pathname === "/assist/cloud") {
     if (req.method === "POST") return json(await setCloud(env, await req.json()));
@@ -668,8 +691,8 @@ const APPO_TOOL = {
     name: { type: "string", description: "トークの中で相手が自分から名乗った名前(例: 美咲)。名乗っていなければ空" },
     start: { type: "string", description: "開始日時を 2026-12-29T19:30 の形で(日本時間)。日にちと時間が決まっていれば必ず入れる" },
     place: { type: "string", description: "場所やお店(例: 渋谷・恵比寿のカフェ)。未定なら空" },
-    summary: { type: "string", description: "一行のまとめ(例: 12/29(火)19:30 渋谷で飲み)" },
-  }, required: ["booked"] },
+    summary: { type: "string", description: "一行のまとめ。日にち・時間・場所を必ず入れる(例: 12/29(火)19:30〜 渋谷で飲み)" },
+  }, required: ["booked", "date", "time", "start", "place", "summary"] },
 };
 export async function detectAppo(env, partner, messages) {
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -689,7 +712,37 @@ export async function detectAppo(env, partner, messages) {
   const data = await r.json();
   await recordCost(env, mdl, data.usage, "appo");
   const use = data.content.find((b) => b.type === "tool_use");
-  return use && use.input && use.input.booked ? use.input : null;
+  return use && use.input && use.input.booked ? fillAppo(use.input, messages) : null;
+}
+
+// AI が時間を取りこぼしたときの保険: トークの文面から日にちと時間を拾って、開始日時とまとめを埋める
+export function fillAppo(a, messages, now = Date.now()) {
+  a = { ...a };
+  const texts = (messages || []).filter((m) => m.from !== "system").slice(-12).map((m) => String(m.text || "")).reverse();
+  const z2 = (n) => String(n).padStart(2, "0");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(a.start || "")) {
+    for (const t of texts) {
+      const d = t.match(/(\d{1,2})[\/月](\d{1,2})日?/);
+      const h = t.match(/(\d{1,2})\s*[:：]\s*(\d{2})/) || t.match(/(\d{1,2})\s*時(半)?/);
+      if (!d || !h) continue;
+      const mo = +d[1], da = +d[2];
+      const hh = +h[1] + (+h[1] < 12 && /夜|夕方|午後/.test(t) ? 12 : 0);
+      const mm = h[2] === "半" ? 30 : h[2] && /^\d+$/.test(h[2]) ? +h[2] : 0;
+      const j = new Date(now + 9 * 3600e3);
+      let y = j.getUTCFullYear();
+      if (mo < j.getUTCMonth() + 1 - 1) y++; // 12月に「1/4」なら来年
+      a.start = `${y}-${z2(mo)}-${z2(da)}T${z2(hh)}:${z2(mm)}`;
+      if (!a.time) a.time = `${hh}:${z2(mm)}`;
+      if (!a.date) a.date = `${mo}/${da}`;
+      break;
+    }
+  }
+  if (!a.time && /T(\d{2}):(\d{2})/.test(a.start || "")) a.time = a.start.match(/T(\d{2}:\d{2})/)[1];
+  // まとめには必ず日時と場所を入れる
+  if (a.time && !String(a.summary || "").includes(a.time.replace(/^0/, "").split(":")[0])) {
+    a.summary = [a.date, a.time && `${a.time}〜`, a.place].filter(Boolean).join(" ");
+  }
+  return a;
 }
 
 export async function makeDrafts(env, { pid, partner, messages, profile, photo, fresh, model, auto }) {

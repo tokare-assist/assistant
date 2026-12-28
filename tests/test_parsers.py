@@ -359,3 +359,18 @@ def test_mailer_own_appo_uses_seller_address_when_set(monkeypatch):
         def sendmail(self, f, to, body): sent.append(to)
     assert mailer.send_pending(lambda: S()) == 1
     assert sent == ["tokare.assist.support@gmail.com", ["owner@example.com"]]
+
+
+def test_mailer_when_text_and_subject():
+    from bot import mailer
+    a = {"name": "リリ", "start": "2027-01-04T19:00", "place": "表参道のタイ料理屋", "pid": "9"}
+    assert mailer.when_text(a) == "1月4日(月) 19:00〜22:00"
+    body = mailer._body(a)
+    assert "日時: 1月4日(月) 19:00〜22:00" in body and "場所: 表参道のタイ料理屋" in body
+
+
+def test_mailer_sends_html_when_present():
+    from bot import mailer
+    m = mailer._msg("a@b.c", "d@e.f", "件名", "本文", "<b>HTML</b>")
+    raw = m.as_string()
+    assert "multipart/alternative" in raw and "text/html" in raw and "text/plain" in raw

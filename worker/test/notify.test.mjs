@@ -111,3 +111,29 @@ test("☁️ クラウドで今すぐ: 時刻を待たずに決めた人数ま�
   await startCloudNow(env, { stop: true });
   assert.equal(await cloudTick(env), 0, "止めたら動かない");
 });
+
+test("アポ: AI が時間を取りこぼしても、トークから日時を拾ってメールに「日時: 1月4日(月) 19:00〜22:00」と入れる", async () => {
+  const { fillAppo } = await import("../src/assist.js");
+  const { appoMail } = await import("../src/mailtext.js");
+  const NOW = Date.UTC(2026, 11, 28, 9, 0);
+  const msgs = [{ from: "them", text: "年末年始だと30、1/4あたりいかがですか？？" },
+    { from: "me", text: "1/4(月)の19時から、表参道のタイ料理屋さんに行きませんか？" }, { from: "them", text: "最高です〜〜〜" }];
+  const a = fillAppo({ booked: true, date: "1/4(月)", time: "", start: "", place: "表参道のタイ料理屋", summary: "1/4(月)" }, msgs, NOW);
+  assert.equal(a.start, "2027-01-04T19:00");
+  assert.ok(a.summary.includes("19:00"));
+  const m = appoMail({ ...a, pid: "9", name: "リリ" });
+  assert.ok(m.body.includes("日時: 1月4日(月) 19:00〜22:00"), m.body);
+  assert.ok(m.body.includes("場所: 表参道のタイ料理屋"));
+  assert.ok(m.subject.includes("1月4日(月) 19:00〜22:00") && m.subject.includes("表参道"));
+});
+
+test("アポのお知らせ(HTML): 「プロフィールはこちら」「Googleカレンダーに入れる」のボタンと、決まるまでのやり取りをトーク風に", async () => {
+  const { appoHtml } = await import("../src/mailtext.js");
+  const h = appoHtml({ pid: "9", name: "リリ", start: "2027-01-04T19:00", place: "表参道のタイ料理屋",
+    log: [{ me: false, t: "1/4あたりいかがですか？", at: 1 }, { me: true, t: "1/4(月)の19時から<表参道>で", at: 2 }] });
+  assert.ok(h.includes(">👤 プロフィールはこちら</a>") && h.includes("/friend/chat/9#ta-profile"));
+  assert.ok(h.includes(">📆 Googleカレンダーに入れる</a>") && h.includes("calendar.google.com"));
+  assert.ok(h.includes("決まるまでのやり取り") && h.includes("1/4あたりいかがですか？"));
+  assert.ok(h.includes("&lt;表参道&gt;"), "トークの文は HTML として埋め込まない");
+  assert.ok(h.includes("1月4日(月) 19:00〜22:00"));
+});
