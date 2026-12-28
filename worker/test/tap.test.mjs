@@ -96,3 +96,9 @@ test("トーク: 最後のメッセージが入力欄の下に潜ったら余白
   assert.ok(src.includes("if (over > 0) apply(over)"));
   assert.ok(src.includes("return sc.y <= (sc.maxScrollY || 0) + 120"));
 });
+
+test("この画面でいいねする前に「閉じると止まる・閉じても続けたいならクラウドで」を選ばせる", () => {
+  assert.ok(src.includes("この方法は、画面を閉じると止まります"));
+  assert.ok(src.includes('w.querySelector(".w-cloud").onclick = () => { w.remove(); $("ta-lkcn").click(); }'));
+  assert.ok(/if \(modeKey === "search" && \$\("ta-lkcn"\)\) \{ askWhere\(\); return; \}/.test(src));
+});

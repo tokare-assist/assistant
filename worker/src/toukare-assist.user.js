@@ -833,9 +833,27 @@
     const go = () => start().catch((e) => finish("止まりました: " + (e && e.message || e)));
     $("ta-lkg").onclick = () => {
       readCfg();
+      if (modeKey === "search" && $("ta-lkcn")) { askWhere(); return; } // 画面を閉じると止まることを先に伝える
       openSheet(false);
       go();
     };
+    // 「この画面で」を選んだ人に: 閉じると止まる・閉じても続けたいならクラウドで、を選んでもらう
+    function askWhere() {
+      document.getElementById("ta-where")?.remove();
+      const w = document.createElement("div");
+      w.id = "ta-where";
+      w.style.cssText = "position:fixed;inset:0;z-index:99997;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px";
+      w.innerHTML = `<div style="background:#fffaf1;color:#333;border-radius:16px;padding:18px;max-width:340px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.4);font-size:14px;line-height:1.6">
+        <b style="font-size:16px">⚠️ この方法は、画面を閉じると止まります</b>
+        <p style="margin:8px 0 14px">この画面でいいねする間は、Safari を開いたまま、ほかのアプリに切り替えないでください。<br>閉じても続けたいときは、<b>☁️ クラウドで実行</b>を選んでください。サーバーが代わりにいいねするので、スマホを閉じても進みます(1時間に約50人)。</p>
+        <button type="button" class="w-cloud" style="width:100%;min-height:44px;border:none;border-radius:22px;background:${GOLD};color:#fff;font-size:15px;font-weight:bold">☁️ クラウドで実行(閉じてもOK)</button>
+        <button type="button" class="w-here" style="width:100%;min-height:40px;margin-top:8px;border:1px solid ${GOLD};border-radius:20px;background:#fff;color:#6d5631;font-size:13px">この画面で続ける(開いたまま)</button>
+        <button type="button" class="w-x" style="width:100%;min-height:36px;margin-top:4px;border:0;background:none;color:#999;font-size:13px">やめる</button></div>`;
+      document.body.appendChild(w);
+      w.querySelector(".w-cloud").onclick = () => { w.remove(); $("ta-lkcn").click(); };
+      w.querySelector(".w-here").onclick = () => { w.remove(); openSheet(false); go(); };
+      w.querySelector(".w-x").onclick = () => w.remove();
+    }
     // クラウドからの自動実行(毎晩): 合図があればすぐ始める
     const auto = LS("autostart");
     const cloudRun = auto === "cloud" && modeKey === "search";
