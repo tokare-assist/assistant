@@ -49,7 +49,7 @@ test("今すぐ送る: 待ち時間を飛ばしてその場で送る", async () 
   assert.equal(srv.log.posted.length, 0, "ふだんは15〜60分待つ");
   assert.ok(kv(env, "auto_reply")["1"].at > NOW + 10 * MIN);
   const r = await sendNow(env, 1);
-  assert.deepEqual(r, { ok: true });
+  assert.equal(r.ok, true);
   assert.deepEqual(srv.log.posted.map((p) => p.text), ["了解です！"]);
   const again = await sendNow(env, 1);
   assert.equal(again.ok, false, "同じメッセージに二重には送らない");
@@ -99,4 +99,11 @@ test("全体に効かせたそうな付箋はナレッジにも足す・その�
   general = false;
   assert.equal(await noteToRule(env, "ここで誘うべし", "カフェ好きです"), null);
   assert.equal(kv(env, "knowledge").sections.ng.length, 1);
+});
+
+test("今すぐ送る: 送れなかったときは、どこで止まったかを伝える", async () => {
+  const { env } = setup({ 1: { name: "A", messages: [msg("me", "こんにちは", 2 * H), msg("them", "どうも", 2 * MIN)] } }, { profile_ai: { ok: false, at: NOW } });
+  const r = await sendNow(env, 1);
+  assert.equal(r.ok, false);
+  assert.ok(/AI の手伝い/.test(r.error), r.error);
 });

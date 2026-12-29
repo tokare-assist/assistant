@@ -342,22 +342,48 @@ export async function precompute(env, opts = {}) {
 
 // 「今すぐ送る」: 待ち時間(15〜60分)を飛ばして、この相手にいますぐ AI の返信を送る
 export async function sendNow(env, pid) {
+  // 定期処理に任せず、この場で 案を作る → 送る までを直接やる(どこで止まったかを必ず返す)
   pid = String(pid);
   const enabled = (await getJSON(env, "enabled", {})) || {};
   if (!enabled[pid]) return { ok: false, error: "この相手は AI オフです" };
   const page = await fetchChat(env, pid);
-  if (!page) return { ok: false, error: "トークを開けませんでした" };
+  if (!page) return { ok: false, error: "トークを開けませんでした(東カレのログインが切れているかもしれません)" };
   const real = page.messages.filter((m) => m.from !== "system");
   const last = real[real.length - 1];
   if (!last || last.from !== "them") return { ok: false, error: "相手からの新しいメッセージがありません" };
   const auto = (await getJSON(env, "auto_reply", {})) || {};
   const prev = auto[pid] || {};
   if (prev.key === "sent:" + last.id) return { ok: false, error: "このメッセージにはもう返信済みです" };
-  const herText = String(last.text || "");
-  auto[pid] = { ...prev, key: last.id, from: Date.now(), at: Date.now() - 1000, sched: SCHED.test(herText), wait: undefined, now: true };
-  await putJSON(env, "auto_reply", auto);
-  await env.KV.delete(`draft_cache:${pid}`).catch(() => {}); // 付箋など最新の指示で作り直す
-  await precompute(env, { only: pid });
-  const after = ((await getJSON(env, "auto_reply", {})) || {})[pid] || {};
-  return after.key === "sent:" + last.id ? { ok: true } : { ok: false, error: after.err || (after.wait === "disclosure" ? "プロフィールに AI の手伝いの一文がないため送れません" : "送れませんでした。少し待ってもう一度押してください") };
+  const ok = (await profileDisclosed(env)) || real.some((m) => m.from === "me" && DISCLOSED.test(m.text || ""));
+  if (!ok) return { ok: false, error: "プロフィールに AI の手伝いの一文がないため、自動では送れません" };
+  const chats = (await getJSON(env, "chats", [])) || [];
+  const c = chats.find((x) => String(x.id) === pid) || { id: pid, name: "" };
+  let drafts;
+  try {
+    const profile = await fetchProfile(env, pid);
+    drafts = await makeDrafts(env, { pid, partner: c, messages: page.messages, profile, photo: page.photo, auto: true, fresh: true }); // 付箋など最新の指示で作る
+  } catch (e) {
+    return { ok: false, error: `返信を作れませんでした: ${String((e && e.message) || e).slice(0, 80)}` };
+  }
+  const parts = drafts && drafts[0];
+  if (!parts || !parts.length) return { ok: false, error: "返信を作れませんでした(案が空でした)。もう一度押してください" };
+  const sent = await fastSend(env, pid, parts, { learn: false });
+  if (!sent) return { ok: false, error: "東カレに送れませんでした。少し待ってもう一度押してください" };
+  const today = dayKey();
+  const now = ((await getJSON(env, "auto_reply", {})) || {});
+  const a = now[pid] || {};
+  if (a.day !== today) { a.day = today; a.n = 0; }
+  a.n = (a.n || 0) + 1;
+  a.key = "sent:" + last.id;
+  a.sentAt = Date.now();
+  delete a.at; delete a.wait; delete a.err;
+  now[pid] = a;
+  await putJSON(env, "auto_reply", now);
+  await putJSON(env, `handled:${pid}`, last.id);
+  const known = (await getJSON(env, "known_last", {})) || {};
+  known[pid] = parts[parts.length - 1];
+  await putJSON(env, "known_last", known);
+  await bumpStats(env, { autosent: 1 });
+  await logAuto(env, [{ pid, name: c.name, kind: "reply", parts, prev: String(last.text || "").slice(0, 200) }]);
+  return { ok: true, parts };
 }

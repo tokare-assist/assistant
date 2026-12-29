@@ -1455,7 +1455,7 @@
   const nowBtn = cbar.querySelector(".ta-now");
   const paintNow = () => { nowBtn.hidden = !(state.enabled && state.enabled[pid] && state.auto && state.auto[pid] && state.auto[pid].at); fitWrapper(); };
   nowBtn.addEventListener("click", () => {
-    nowBtn.disabled = true; nowBtn.textContent = "⚡ 送っています…";
+    nowBtn.disabled = true; nowBtn.textContent = "⚡ 作って送っています…(10秒ほど)";
     api("/assist/sendnow", { pid }).then((r) => {
       if (r.ok) { nowBtn.textContent = "✓ 送りました"; setTimeout(() => location.reload(), 1200); }
       else { nowBtn.disabled = false; nowBtn.textContent = "⚡ 今すぐ送る"; alert(r.error || "送れませんでした"); }
