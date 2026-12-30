@@ -165,6 +165,13 @@ export async function learning(env) {
   return p;
 }
 
+// アポの日の終わり(この時刻までは「アポが決まっている」とみなす)
+export function appoUntil(x) {
+  const m = String(x.start || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - 9 * 3600e3 + 24 * 3600e3; // アポの翌日まで
+  return (x.at || 0) + 14 * 86400e3;
+}
+
 // アポが決まったら記録して、自分あてにメールで知らせる(メールは GitHub 側の処理が送る)
 export async function maybeAppo(env, c, real, photo = "") {
   if (real.length < 4) return;
@@ -262,7 +269,10 @@ export async function precompute(env, opts = {}) {
         const texts = (await getJSON(env, "nudge_texts", null)) || null;
         const nc = prev.nc || (prev.nudged ? 1 : 0);
         const maxN = texts && texts.length ? texts.length : 1;
-        if (!ok || !real.some((m) => m.from === "them") || hours < NUDGE_AFTER_H || hours > NUDGE_UNTIL_D * 24 || nc >= maxN) {
+        // アポが決まった相手には追いメッセージを送らない(アポの日を過ぎるまで。日時がわからなければ決まってから2週間)
+        const appos = (await getJSON(env, "appo_list", [])) || [];
+        const booked = appos.some((x) => String(x.pid) === String(c.id) && Date.now() < appoUntil(x));
+        if (booked || !ok || !real.some((m) => m.from === "them") || hours < NUDGE_AFTER_H || hours > NUDGE_UNTIL_D * 24 || nc >= maxN) {
           auto[c.id] = { day: prev.day, n: prev.n, ...(nc ? { nc } : {}) };
           return;
         }

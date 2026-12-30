@@ -192,3 +192,20 @@ test("アポのカレンダーリンクは、開始から3時間の予定にな�
   assert.equal(u2.searchParams.get("text"), "美咲アポ");
   assert.equal(calendarLink({ name: "A" }), "", "日時がわからなければリンクは出さない");
 });
+
+test("アポが決まった相手には追いメッセージを送らない", async () => {
+  const { env, srv } = setup({
+    enabled: { 1: true }, extra: { nudge_texts: ["🥺🥺"], appo_list: [{ pid: 1, name: "A", start: "2027-01-04T19:00", at: NOW - 100 * H }] },
+    chats: { 1: { name: "A", messages: [msg("them", "よろしくです", 100 * H), msg("me", "じゃあ4日の19時に表参道で！", 80 * H)] } },
+  });
+  await precompute(env); NOW += 2 * H; await precompute(env);
+  assert.equal(srv.log.posted.length, 0);
+  NOW = Date.UTC(2026, 11, 27, 5, 0);
+});
+
+test("アポの日を過ぎたら、また追いメッセージの対象に戻る", async () => {
+  const { appoUntil } = await import("../src/fast.js");
+  const end = appoUntil({ start: "2027-01-04T19:00" });
+  assert.equal(new Date(end).toISOString(), "2027-01-05T10:00:00.000Z");
+  assert.equal(appoUntil({ at: 0 }), 14 * 86400e3);
+});
