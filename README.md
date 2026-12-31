@@ -31,7 +31,7 @@ iPhone(Safari)での利用をおすすめします。動かすのはクラウド
 | 名前 | 取り方 |
 |---|---|
 | Claude の API キー | [platform.claude.com](https://platform.claude.com/settings/keys) →「キーを作成」(クレジットのチャージが必要) |
-| Cloudflare のトークン | [dash.cloudflare.com](https://dash.cloudflare.com/profile/api-tokens) に無料登録 →「トークンを作成」→「Cloudflare Workers を編集する」→「概要に進む」→「トークンを作成」 |
+| Cloudflare のトークン | [dash.cloudflare.com](https://dash.cloudflare.com/sign-up) に無料登録 → [設定入りのトークン作成画面](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_kv_storage%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22memberships%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22user_details%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=%E6%9D%B1%E3%82%AB%E3%83%AC%E3%82%A2%E3%82%B7%E3%82%B9%E3%82%BF%E3%83%B3%E3%83%88) を開き、何も変えずに「Continue to summary」→「Create Token」 |
 
 ### 2. GitHub に自分用のコピーを作る
 
