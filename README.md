@@ -3,7 +3,7 @@
 東カレ(東カレデート)のウェブ版に、AI の返信・自動いいね・成績ページなどを足すツールです。
 iPhone(Safari)での利用をおすすめします。動かすのはクラウド(GitHub・Cloudflare)なので、パソコンの電源は不要です。
 
-**画面つきの導入マニュアル: [toukare-bot.toukare-assist.workers.dev/lic/manual](https://toukare-bot.toukare-assist.workers.dev/lic/manual)**
+**画面つきの導入マニュアル: [toukare-bot.toukare-assist.workers.dev/lic/manual](https://toukare-bot.toukare-assist.workers.dev/lic/manual)**(わからないところは右下の「💬 わからない所を質問」で AI に聞けます)
 (このページより詳しく、入力欄つきで迷わず進められます)
 
 ## できること
