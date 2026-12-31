@@ -317,3 +317,80 @@ function update(){
 document.getElementById('ck-go').onclick=()=>{const nx=items.find(i=>!i.opt&&!i.cb.checked);if(nx)nx.el.scrollIntoView({behavior:'smooth',block:'start'})};
 update();
 }</script>
+<style>
+#qa[hidden],#qa-btn[hidden],#qa-mail[hidden]{display:none!important}
+#qa-btn{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:60;border:0;border-radius:28px;min-height:52px;padding:0 20px;background:var(--gold);color:#fff;font:700 16px/1 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+#qa{position:fixed;inset:auto max(12px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) auto;z-index:61;width:min(400px,calc(100vw - 24px));height:min(560px,calc(100dvh - 90px));display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.3);overflow:hidden}
+#qa header{display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--deep);color:#fff;font-weight:700}
+#qa header button{margin-left:auto;background:none;border:0;color:#fff;font-size:22px;min-width:44px;min-height:44px;cursor:pointer}
+#qa-log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.6}
+#qa-log .m{max-width:88%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+#qa-log .me{align-self:flex-end;background:var(--gold);color:#fff;border-bottom-right-radius:4px}
+#qa-log .ai{align-self:flex-start;background:var(--warn);border-bottom-left-radius:4px}
+#qa-log .err{align-self:center;color:var(--sub);font-size:13px}
+#qa form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+#qa textarea{flex:1;resize:none;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);min-height:44px;max-height:120px}
+#qa form button{border:0;border-radius:12px;background:var(--gold);color:#fff;font-weight:700;padding:0 16px;min-height:44px;cursor:pointer}
+#qa form button:disabled{opacity:.5}
+#qa .send{padding:0 12px 10px;font-size:13px;color:var(--sub)}
+#qa .send a{color:var(--gold);cursor:pointer;text-decoration:underline}
+#qa-mail{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px}
+#qa-mail input{font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#qa-mail button{border:0;border-radius:10px;background:var(--deep);color:#fff;font-weight:700;min-height:44px;cursor:pointer}
+</style>
+<button id="qa-btn" type="button" hidden>💬 わからない所を質問</button>
+<div id="qa" hidden role="dialog" aria-label="AI に質問">
+  <header>💬 AI に質問 <span style="font-weight:400;font-size:12px;opacity:.75">マニュアルをもとに答えます</span><button type="button" id="qa-x" aria-label="閉じる">×</button></header>
+  <div id="qa-log"><div class="m ai">わからないところを、そのまま書いてください。
+例:「Cloudflare のトークンってどこで作るの？」「Run workflow が見つからない」
+※ パスワードやキーは貼らないでください。</div></div>
+  <div class="send">解決しないときは <a id="qa-open-mail">運営に質問を送る</a></div>
+  <div id="qa-mail" hidden><input id="qa-email" type="email" autocomplete="email" placeholder="返事を受け取るメールアドレス"><button type="button" id="qa-sendmail">この質問を運営に送る</button></div>
+  <form id="qa-f"><textarea id="qa-q" rows="1" placeholder="質問を入力"></textarea><button id="qa-go">送信</button></form>
+</div>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  // 質問は販売者のサーバー(/lic/ask)が答える。サーバーから開いたマニュアルでだけ出す
+  if (location.pathname.startsWith("/lic/")) {
+    const btn = $("qa-btn"), box = $("qa"), log = $("qa-log"), f = $("qa-f"), q = $("qa-q"), go = $("qa-go");
+    const hist = [];
+    btn.hidden = false;
+    const open = (v) => { box.hidden = !v; btn.hidden = v; if (v) setTimeout(() => q.focus(), 50); };
+    btn.onclick = () => open(true);
+    $("qa-x").onclick = () => open(false);
+    const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; };
+    q.addEventListener("input", () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 120) + "px"; });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = q.value.trim();
+      if (!text || go.disabled) return;
+      go.disabled = true; q.value = ""; q.style.height = "auto";
+      add("me", text);
+      const wait = add("ai", "考えています…");
+      try {
+        const r = await fetch("/lic/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: text, hist }) });
+        const d = await r.json().catch(() => ({}));
+        if (d.a) { wait.textContent = d.a; hist.push({ q: text, a: d.a }); }
+        else { wait.className = "m err"; wait.textContent = d.error || "うまく答えられませんでした。もう一度送ってください。"; }
+      } catch { wait.className = "m err"; wait.textContent = "通信できませんでした。電波のよい所でもう一度送ってください。"; }
+      go.disabled = false; log.scrollTop = log.scrollHeight;
+    });
+    $("qa-open-mail").onclick = () => { $("qa-mail").hidden = false; $("qa-email").focus(); };
+    $("qa-sendmail").onclick = async (e) => {
+      const b = e.currentTarget, email = $("qa-email").value.trim();
+      const last = q.value.trim() || (hist.length ? hist[hist.length - 1].q : "");
+      if (!last) { add("err", "先に、下の欄に質問を書いてください。"); return; }
+      b.disabled = true;
+      try {
+        const r = await fetch("/lic/ask/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: last, email, hist }) });
+        const d = await r.json().catch(() => ({}));
+        if (d.ok) { add("ai", "運営に送りました。入れたメールアドレスに返事が届きます(少し時間がかかることがあります)。"); $("qa-mail").hidden = true; q.value = ""; }
+        else add("err", d.error || "送れませんでした。");
+      } catch { add("err", "通信できませんでした。"); }
+      b.disabled = false;
+    };
+  }
+}
+</script>

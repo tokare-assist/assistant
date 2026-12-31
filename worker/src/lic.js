@@ -128,6 +128,8 @@ export async function licApi(req, env, url) {
   if (p === "/lic/mailoff" || p === "/lic/mailon") return mailOff(env, url, p === "/lic/mailoff");
   if (p === "/lic/apply") return req.method === "POST" ? applySubmit(req, env, url) : applyPage(env, url);
   if (p === "/lic/law") return lawPage(env);
+  if (p === "/lic/ask" && req.method === "POST") return ask(req, env); // マニュアルの中の「💬 質問する」(AI が答える)
+  if (p === "/lic/ask/send" && req.method === "POST") return askSend(req, env); // AI で解決しないとき、販売者に質問を送る
   if (p === "/lic/manual") return manualPage(); // 導入マニュアル(誰でも見られる。キーがなければツールは動かない)
   if (p.startsWith("/lic/admin")) {
     const real = await env.KV.get("assist_token");
@@ -481,6 +483,8 @@ async function adminPage(env, url) {
   const live = Object.values(all).filter((l) => !l.stopped && l.until >= today);
   const active = live.filter((l) => !l.trial).length;
   const trying = live.length - active;
+  const asks = ((await getJSON(env, "ask_log", [])) || []).slice(-30).reverse();
+  const askRows = asks.map((x) => `<details style="margin:6px 0"><summary><span class="s">${esc(new Date(x.at + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " "))}</span> ${esc(x.q)}</summary><div class="s" style="white-space:pre-wrap;margin:6px 0 0 12px">${esc(x.a)}</div></details>`).join("");
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ライセンス管理</title>${STYLE}</head><body>
 <header>ライセンス管理</header><main>
 ${nl ? `<div class="card" style="border-color:#B08D57"><h2>キーを発行しました → この文面をメールで送ってください</h2><textarea rows="10" id="m" readonly>${esc(mail)}</textarea>
@@ -494,6 +498,7 @@ ${s.join ? `<div class="card" style="border-color:#B08D57"><h2>今月の合言�
 <div class="card"><h2>お客さん ${Object.keys(all).length}人</h2>${rows ? `<table>${rows}</table>` : '<div class="s">まだいません</div>'}
 <details style="margin-top:10px"><summary class="s">申し込みなしで手入力で発行する</summary><form method="post"><input type="hidden" name="act" value="issue">
 <label>お名前</label><input name="name" required><label>メール</label><input name="email"><label>振込名義</label><input name="kana"><button>発行(今日から1か月)</button></form></details></div>
+<div class="card"><h2>マニュアルへの質問(新しい順・最大30件)</h2>${askRows || '<div class="s">まだありません</div>'}<div class="s" style="margin-top:6px">同じ質問が多いところは、マニュアルの書き方を直すと迷う人が減ります。</div></div>
 <div class="card"><h2>販売者の情報(申し込みページ・特商法の表記に出ます)</h2><form method="post"><input type="hidden" name="act" value="settings">
 ${SETTINGS_FIELDS.map(([k, label, ph]) => `<label>${label}</label><input name="${k}" value="${esc(s[k])}" placeholder="${esc(ph)}">`).join("")}<button>保存</button></form>
 <div class="s" style="margin-top:6px"><a href="/lic/law">特商法の表記を確認</a></div></div>
@@ -509,4 +514,80 @@ async function manualPage() {
   const body = await r.text();
   const html = /^\s*<!doctype/i.test(body) ? body : `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body style="margin:0">${body}</body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" } });
+}
+
+// ===================== マニュアルの中で AI に質問 =====================
+const ASK_PER_IP = 30, ASK_PER_DAY = 500; // 1人1日30問・全体で1日500問まで(使いすぎの防止)
+
+// マニュアルの HTML → AI に読ませる文字だけ
+export function manualText(html) {
+  return String(html)
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, " [画像: $1] ")
+    .replace(/<a [^>]*href="(https?:[^"]{0,120})"[^>]*>([\s\S]*?)<\/a>/gi, "$2($1)")
+    .replace(/<(br|\/p|\/li|\/h\d|\/div|\/summary)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+    .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 40000);
+}
+
+async function askLimit(env, ip) {
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const kIp = `ask:${day}:${ip}`, kAll = `ask:${day}`;
+  const [n, all] = await Promise.all([env.KV.get(kIp), env.KV.get(kAll)]);
+  if (+n >= ASK_PER_IP) return "今日はたくさん質問いただいたので、続きは明日お願いします。急ぎのときは下の「質問を送る」からどうぞ。";
+  if (+all >= ASK_PER_DAY) return "いま質問が混み合っています。下の「質問を送る」から送ってください。";
+  await Promise.all([env.KV.put(kIp, String(+n + 1), { expirationTtl: 172800 }), env.KV.put(kAll, String(+all + 1), { expirationTtl: 172800 })]);
+  return "";
+}
+
+async function ask(req, env) {
+  let b = {};
+  try { b = await req.json(); } catch {}
+  const q = String(b.q || "").trim().slice(0, 400);
+  if (!q) return new Response(JSON.stringify({ error: "質問を入れてください" }), { status: 400, headers: J });
+  if (!env.ANTHROPIC_API_KEY) return new Response(JSON.stringify({ error: "いまは AI が使えません。下の「質問を送る」からどうぞ。" }), { status: 503, headers: J });
+  const stop = await askLimit(env, req.headers.get("CF-Connecting-IP") || "x");
+  if (stop) return new Response(JSON.stringify({ error: stop }), { status: 429, headers: J });
+  const r0 = await manualPage();
+  const doc = r0.ok ? manualText(await r0.text()) : "";
+  const hist = (Array.isArray(b.hist) ? b.hist : []).slice(-4).flatMap((h) => [
+    { role: "user", content: String(h.q || "").slice(0, 400) || "?" }, { role: "assistant", content: String(h.a || "").slice(0, 1500) || "?" }]);
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    signal: AbortSignal.timeout(25000), method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-haiku-5-5", max_tokens: 700,
+      system: "あなたは「東カレアシスタント」の導入サポート係です。お客さんは、下の導入マニュアルを見ながら設定していて、わからないところを質問してきます。\n"
+        + "・マニュアルの内容をもとに、日本語で、短く、やさしく答える。手順は番号つきで1つずつ。押すボタンの名前は「」でそのまま書く。\n"
+        + "・GitHub・Cloudflare・Claude(platform.claude.com)・Userscripts・Tampermonkey などの一般的な操作は、あなたの知識で補ってよい。画面が英語のことがあるので、英語のボタン名も添える。\n"
+        + "・マニュアルにも一般知識にもないこと、契約・返金・不具合の調査など個別の対応が要ることは、推測で答えず「下の『質問を送る』から送ってください」と案内する。\n"
+        + "・パスワード・APIキー・トークンなどの秘密の値は、チャットに貼らないよう伝える。貼られていても繰り返さない。\n"
+        + "・マークダウンの見出しや表は使わない。太字も使わない。\n\n# 導入マニュアル\n" + doc,
+      messages: [...hist, { role: "user", content: q }],
+    }),
+  }).catch(() => null);
+  if (!r || !r.ok) return new Response(JSON.stringify({ error: "うまく答えられませんでした。もう一度送るか、下の「質問を送る」からどうぞ。" }), { status: 502, headers: J });
+  const data = await r.json();
+  const a = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
+  try { const { recordCost } = await import("./extras.js"); await recordCost(env, "haiku", data.usage, "ask"); } catch {}
+  const log = (await getJSON(env, "ask_log", [])) || []; // どこで迷う人が多いか、あとでマニュアルを直すのに使う
+  log.push({ at: Date.now(), q, a: a.slice(0, 600) });
+  await env.KV.put("ask_log", JSON.stringify(log.slice(-200)));
+  return new Response(JSON.stringify({ a }), { headers: J });
+}
+
+async function askSend(req, env) {
+  let b = {};
+  try { b = await req.json(); } catch {}
+  const q = String(b.q || "").trim().slice(0, 2000), email = String(b.email || "").trim().slice(0, 120);
+  if (!q) return new Response(JSON.stringify({ error: "質問を入れてください" }), { status: 400, headers: J });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return new Response(JSON.stringify({ error: "返事を受け取るメールアドレスを入れてください" }), { status: 400, headers: J });
+  const stop = await askLimit(env, "send:" + (req.headers.get("CF-Connecting-IP") || "x"));
+  if (stop) return new Response(JSON.stringify({ error: "今日はこれ以上送れません。明日もう一度お願いします。" }), { status: 429, headers: J });
+  const { queueMail } = await import("./mailtext.js");
+  const chat = (Array.isArray(b.hist) ? b.hist : []).slice(-4).map((h) => `Q: ${String(h.q || "").slice(0, 400)}\nA: ${String(h.a || "").slice(0, 800)}`).join("\n\n");
+  await queueMail(env, { to: "self", subject: `💬 マニュアルからの質問: ${q.slice(0, 40)}`, kind: "ask",
+    body: `導入マニュアルの「質問を送る」から届きました。\n\n返信先: ${email}\n\n質問:\n${q}\n\n${chat ? "AI とのやり取り:\n" + chat : ""}` });
+  return new Response(JSON.stringify({ ok: true }), { headers: J });
 }
