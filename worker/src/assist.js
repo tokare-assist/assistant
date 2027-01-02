@@ -7,7 +7,7 @@ import { fitScore, recordEvent, getCloud, setCloud, statsPage, recordCost, pickM
 import { installPage } from "./install.js";
 import ICON from "./icon.js";
 import VERSION from "./version.js";
-import { licenseState, expiredScript, soonBanner, renewLicense } from "./lic.js";
+import { licenseState, expiredScript, soonBanner, renewLicense, paidNotice } from "./lic.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "https://tokyo-calendar-date.jp",
@@ -95,9 +95,11 @@ export async function assistApi(req, env, url) {
     const b = await req.json().catch(() => ({}));
     return json(await renewLicense(env, String(b.pass || "")));
   }
+  if (url.pathname === "/assist/paid" && req.method === "POST") return json(await paidNotice(env)); // 「振り込みました」→ 販売者に連絡
 
   // 月額ライセンスが切れていたら、ここから先の機能は止める
-  if (!(await licenseState(env)).ok) return json({ error: "ご利用期限が切れています。東カレの画面の入力欄に「今月の合言葉」を入れると再開します" }, 402);
+  const lst = await licenseState(env);
+  if (!lst.ok) return json({ error: lst.mode === "bank" ? "ご利用期限が切れています。お振込みを確認でき次第、再開します(振込先は東カレの画面のお知らせに出ています)" : "ご利用期限が切れています。東カレの画面の入力欄に「今月の合言葉」を入れると再開します" }, 402);
 
   if (url.pathname === "/assist/state") {
     // 自分の Worker のアドレスを覚えておく(メールの「配信を止める」リンク用。変わったときだけ書く)

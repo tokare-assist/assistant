@@ -1,4 +1,4 @@
-// 月額ライセンス(note のメンバーシップ+合言葉。以前の銀行振込の処理も残している)
+// 月額ライセンス(支払いは銀行振込。管理画面の「支払い方法」で note のメンバーシップ+合言葉にも切り替えられる)
 // ・販売者(あなた)の Worker: 申し込みページ / 特商法の表記 / 管理画面 / 期限の確認窓口 を持つ
 // ・お客さんの Worker: LICENSE_SERVER(販売者の URL)と LICENSE_KEY が設定されていれば、期限を確かめて切れていたら止める
 // LICENSE_SERVER が空の Worker は「販売者」として動く(期限チェックなし)。
@@ -43,7 +43,7 @@ export async function licenseState(env) {
     const inst = [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
     const r = await fetch(`${env.LICENSE_SERVER}/lic/check?key=${encodeURIComponent(env.LICENSE_KEY)}&inst=${inst}&acct=${encodeURIComponent(env.TOUKARE_ID || "")}`, { signal: AbortSignal.timeout(8000) });
     const d = await r.json();
-    const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "note", join: d.join || "", article: d.article || "", trial: !!d.trial, at: Date.now(), key: env.LICENSE_KEY };
+    const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "note", join: d.join || "", article: d.article || "", bank: d.bank || "", trial: !!d.trial, at: Date.now(), key: env.LICENSE_KEY };
     await putJSON(env, "lic_cache", v);
     return v;
   } catch (e) {
@@ -53,7 +53,7 @@ export async function licenseState(env) {
 
 // お知らせ+合言葉の入力欄(note のメンバーシップで続ける人向け)。expired=true なら期限切れ表示
 function noticeScript(st, expired) {
-  const note = st.mode === "note";
+  if (st.mode === "bank") return bankNotice(st, expired);
   let msg;
   if (st.reason === "nokey") msg = "ライセンスキーが設定されていません。CONFIG に LICENSE_KEY を足して、セットアップをもう一度実行してください。";
   else if (st.reason === "trialused") msg = "この東カレのアカウントは、もうお試しを使っています。続けるには note のメンバーシップに入り、限定記事の「今月の合言葉」を入れてください。";
@@ -90,6 +90,42 @@ function noticeScript(st, expired) {
 })();\n`;
 }
 
+// 振込で続ける人向け: 振込先と「振り込みました」ボタン(押すと販売者にメールが届く)
+function bankNotice(st, expired) {
+  let msg;
+  if (st.reason === "nokey") msg = "ライセンスキーが設定されていません。CONFIG に LICENSE_KEY を足して、セットアップをもう一度実行してください。";
+  else if (st.reason === "other") msg = "このライセンスキーは別の環境で使われています。1つのキーは1人(1つの環境)でのみ使えます。入れ直した場合は販売者にご連絡ください。";
+  else if (st.reason === "trialused") msg = "この東カレのアカウントは、もうお試しを使っています。続けるには、月額5,000円を下の口座にお振込みください。";
+  else if (expired && st.trial) msg = "無料お試しが終わりました。続けて使うには、月額5,000円を下の口座にお振込みください。入金を確認でき次第、すぐ再開します。";
+  else if (expired) msg = `ご利用期限(${st.until || "—"})が切れました。続けて使うには、月額5,000円を下の口座にお振込みください。入金を確認でき次第、すぐ再開します。`;
+  else if (st.trial) msg = `無料お試しは ${st.days <= 0 ? "今日まで" : `あと${st.days}日`}です。続けて使うには、月額5,000円を下の口座にお振込みください。`;
+  else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。続ける場合は、期限までに月額5,000円をお振込みください。`;
+  const canPay = !["nokey", "other"].includes(st.reason);
+  const bank = canPay ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#2a241c">振込先: ${esc(st.bank || "(準備中です。販売者にお問い合わせください)")}<br><span style="font-size:12px;color:#c9b894">名義はお申し込みのときのカタカナでお願いします。振込手数料はご負担ください。</span></div>
+<button data-paid style="margin-top:8px;border:0;border-radius:16px;background:#B08D57;color:#fff;padding:7px 14px;font-size:14px;font-weight:bold">振り込みました</button><div data-r style="font-size:12px;margin-top:4px"></div>` : "";
+  const html = `<b>東カレアシスタント</b><br>${esc(msg)}${bank}`;
+  return `(() => {
+  ${expired ? "" : 'try { if (sessionStorage.getItem("ta_lic_seen")) return; sessionStorage.setItem("ta_lic_seen", "1"); } catch (e) {}'}
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;left:12px;right:12px;${expired ? "bottom:16px" : "top:12px"};z-index:9999;background:#1d1a16;color:#f3e6cc;border:1px solid #B08D57;border-radius:14px;padding:12px 36px 12px 14px;font:14px/1.6 -apple-system,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4)";
+  d.innerHTML = ${JSON.stringify(html)} + '<button data-x style="position:absolute;right:4px;top:2px;background:none;border:0;color:#999;font-size:22px;min-width:44px;min-height:44px">×</button>';
+  d.querySelector("[data-x]").onclick = () => d.remove();
+  const go = d.querySelector("[data-paid]");
+  if (go) go.onclick = async () => {
+    const r = d.querySelector("[data-r]");
+    if (go.disabled) return;
+    go.disabled = true; r.textContent = "送っています…";
+    try {
+      const res = await fetch("__WORKER__/assist/paid", { method: "POST", headers: { "Content-Type": "application/json", "X-Assist-Token": "__TOKEN__" }, body: "{}" });
+      const j = await res.json();
+      r.textContent = j.ok ? "販売者に連絡しました。入金を確認でき次第、期限を延ばします(確認のメールが届きます)" : (j.message || "送れませんでした。もう一度どうぞ");
+      if (!j.ok) go.disabled = false;
+    } catch (e) { r.textContent = "通信できませんでした。もう一度どうぞ"; go.disabled = false; }
+  };
+  document.body.appendChild(d);
+})();\n`;
+}
+
 // 期限切れのとき、本体の代わりに配る小さなスクリプト(東カレの画面上にお知らせだけ出す)
 export function expiredScript(st) {
   return noticeScript(st, true);
@@ -99,6 +135,18 @@ export function expiredScript(st) {
 export function soonBanner(st) {
   if (!st.until || st.owner || st.days > 3) return "";
   return noticeScript(st, false);
+}
+
+// お客さん側: 「振り込みました」を販売者に伝える
+export async function paidNotice(env) {
+  if (!env.LICENSE_SERVER || !env.LICENSE_KEY) return { ok: false, message: "ライセンスキーが設定されていません" };
+  try {
+    const r = await fetch(`${env.LICENSE_SERVER}/lic/paid`, { method: "POST", signal: AbortSignal.timeout(8000),
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: env.LICENSE_KEY }) });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, message: "通信できませんでした。もう一度どうぞ" };
+  }
 }
 
 // お客さん側: 合言葉で1か月延ばす(販売者に問い合わせる)
@@ -124,6 +172,7 @@ export async function licApi(req, env, url) {
   const p = url.pathname;
   if (p === "/lic/check") return check(env, url);
   if (p === "/lic/renew" && req.method === "POST") return renew(req, env);
+  if (p === "/lic/paid" && req.method === "POST") return paid(req, env);
   if (p === "/lic/notify" && req.method === "POST") return notify(req, env);
   if (p === "/lic/mailoff" || p === "/lic/mailon") return mailOff(env, url, p === "/lic/mailoff");
   if (p === "/lic/apply") return req.method === "POST" ? applySubmit(req, env, url) : applyPage(env, url);
@@ -227,6 +276,22 @@ async function check(env, url) {
   return new Response(JSON.stringify({ ok: days >= 0, until: lic.until, days, reason: days >= 0 ? "" : "expired", apply, trial: !!lic.trial, ...modeOf(st) }), { headers: J });
 }
 
+// 振込で続ける人が「振り込みました」を押した → 販売者にメール(1つのキーにつき1日3回まで)
+async function paid(req, env) {
+  let b = {};
+  try { b = await req.json(); } catch {}
+  const key = String(b.key || "").trim().toUpperCase();
+  const lic = (await getJSON(env, "licenses", {}))[key];
+  if (!lic) return new Response(JSON.stringify({ ok: false, message: "ライセンスキーが見つかりません。販売者にお問い合わせください" }), { headers: J });
+  const k = `paid:${jstDate()}:${key}`, n = +(await env.KV.get(k)) || 0;
+  if (n >= 3) return new Response(JSON.stringify({ ok: true }), { headers: J });
+  await env.KV.put(k, String(n + 1), { expirationTtl: 172800 });
+  const { queueMail } = await import("./mailtext.js");
+  await queueMail(env, { to: "self", kind: "paid", subject: `💴 振込の連絡: ${String(lic.name || "").slice(0, 30)}さん(名義 ${String(lic.kana || "").slice(0, 30)})`,
+    body: `お客さんが「振り込みました」を押しました。\n\nお名前: ${lic.name || ""}\n振込名義: ${lic.kana || "(未登録)"}\nメール: ${lic.email || ""}\nキー: ${key}\n今の期限: ${lic.until}${lic.trial ? "(お試し)" : ""}\n\n入金を確認できたら、管理画面でこの人の「入金確認 ＋1か月」を押してください。押すと、お客さんに確認のメールが自動で届きます。` });
+  return new Response(JSON.stringify({ ok: true }), { headers: J });
+}
+
 // note のメンバーシップで続ける人: 今月の合言葉を入れると、そのキーを1か月延ばす(同じ合言葉では1回だけ)
 async function renew(req, env) {
   const b = await req.json().catch(() => ({}));
@@ -250,6 +315,7 @@ async function renew(req, env) {
 }
 
 const SETTINGS_FIELDS = [
+  ["pay", "支払い方法", "bank"],
   ["seller", "販売者名(屋号でも可)", "例: 山田太郎"],
   ["bank", "振込先", "例: ○○銀行 渋谷支店 普通 1234567 ヤマダタロウ"],
   ["email", "連絡先メール", "例: support@example.com"],
@@ -261,7 +327,7 @@ const SETTINGS_FIELDS = [
   ["pass", "今月の合言葉(メンバーシップ限定記事にも同じものを書く)", "例: SAKURA-12"],
   ["passes", "1年分の合言葉(月:合言葉 をカンマ区切り。その月のものが自動で今月の合言葉になる)", "例: 2027-01:SAKURA, 2027-02:UME"],
 ];
-// 支払いは note のメンバーシップ(振込はやめた)。URL が未設定でも、販売者の note のメンバーシップを使う
+// 支払い方法: 初期値は銀行振込。「note」にすると note のメンバーシップ+合言葉(URL が未設定なら販売者の note)
 const DEFAULT_JOIN = "https://note.com/senobi_lab/membership";
 const DEFAULT_ARTICLE = "https://note.com/senobi_lab"; // 紹介記事を公開したら、管理画面の「紹介記事のURL」に入れる
 // 合言葉は1年分まとめて入れておける(「2027-01:SAKURA, 2027-02:UME, …」)。その月のものが「今月の合言葉」になる
@@ -274,7 +340,9 @@ export function monthPass(passes, ym) {
 }
 const settings = async (env) => {
   const s = (await getJSON(env, "lic_settings", {})) || {};
-  if (!s.join) s.join = DEFAULT_JOIN;
+  s.pay = s.pay === "note" ? "note" : "bank";
+  if (s.pay === "bank") s.join = ""; // 振込のときは note の流れを使わない(申し込み・延長・お知らせが振込用になる)
+  else if (!s.join) s.join = DEFAULT_JOIN;
   const mp = monthPass(s.passes, jstDate().slice(0, 7));
   if (mp) s.pass = mp;
   return s;
@@ -283,7 +351,7 @@ const trialDays = (s) => {
   const n = parseInt(s.trialDays ?? "3", 10);
   return Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 3;
 };
-const modeOf = (s) => ({ mode: "note", join: s.join, article: s.article || DEFAULT_ARTICLE });
+const modeOf = (s) => s.pay === "note" ? { mode: "note", join: s.join, article: s.article || DEFAULT_ARTICLE } : { mode: "bank", bank: s.bank || "" };
 const addDays = (ymd, n) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
 const norm = (x) => String(x || "").toLowerCase().replace(/[\s　・.]/g, "");
 
@@ -315,7 +383,7 @@ async function applyPage(env, url) {
 <label>振込名義(カタカナ)</label><input name="kana" required maxlength="40" placeholder="例: ヤマダ タロウ">
 <button>申し込む</button></form></div>
 <div class="card"><h2>2. 振り込む${trialDays(s) ? "(続ける場合)" : ""}</h2><p>${s.bank ? esc(s.bank) : "(振込先は準備中です)"}</p><div class="s">毎月の継続は、ネットバンクの「定額自動振込」が便利です。振込手数料はご負担ください。</div></div>
-<div class="card"><h2>3. キーを入れる</h2><p>${trialDays(s) ? "申し込み直後に表示されるキー(お試し)を" : "入金確認後にメールでお送りするキーを"}、導入マニュアルの「CONFIG」に <b>LICENSE_KEY=キー</b> の1行で足してください。お振込み後も同じキーのまま使えます。</p></div>
+<div class="card"><h2>3. キーを入れる</h2><p>${trialDays(s) ? "申し込み直後に表示されるキー(お試し)を" : "入金確認後にメールでお送りするキーを"}、<a href="/lic/manual">導入マニュアル</a>の「CONFIG」に <b>LICENSE_KEY=キー</b> の1行で足してください。お振込み後も同じキーのまま使えます。</p></div>
 <p class="s"><a href="/lic/law">特定商取引法に基づく表記</a></p></main></body></html>`;
   return new Response(html, { headers: H });
 }
@@ -383,7 +451,7 @@ async function applySubmit(req, env, url) {
     await putJSON(env, "lic_trials", trials.slice(-2000));
     return page(`<div class="card" style="border-color:#B08D57"><h2>お試しのライセンスキー(${days}日間・${esc(all[k].until)}まで)</h2>
 <p class="big k" style="font-size:20px">${esc(k)}</p><p>導入マニュアルの「CONFIG」に、次の1行を足してください。</p><pre style="background:#1d1a16;color:#f3e6cc;border-radius:10px;padding:10px;overflow-x:auto">LICENSE_KEY=${esc(k)}</pre>
-<p class="s">この画面は保存(スクリーンショット)しておいてください。</p></div>
+<p class="s">この画面は保存(スクリーンショット)しておいてください。</p><a class="btn" href="/lic/manual">導入マニュアルを開く</a></div>
 <div class="card"><h2>続ける場合は ${PRICE.toLocaleString()}円をお振込み</h2>${bank}<p class="s">確認でき次第、同じキーの期限を1か月延ばします(お試しの残り日数もそのまま)。</p></div>`);
   }
   const list = await getJSON(env, "lic_pending", []);
@@ -399,8 +467,14 @@ async function lawPage(env) {
   const rows = [
     ["販売事業者", s.seller || "(準備中)"], ["所在地", s.address || hide], ["電話番号", s.phone || hide], ["メールアドレス", s.email || "(準備中)"],
     ["販売価格", `月額 ${PRICE.toLocaleString()}円(税込)${trialDays(s) ? `。お申し込みから${trialDays(s)}日間は無料でお試しいただけます(お一人様1回)` : ""}`], ["商品代金以外の必要料金", "インターネット接続料金、Claude API の利用料(お客様のアカウントに直接請求されます)"],
-    ["支払方法", "note のメンバーシップ(note の決済方法に準じます)"], ["支払時期", "note のメンバーシップの規定に準じます(毎月)"], ["提供時期", "お申し込み後、画面にライセンスキーを表示します。継続はメンバー限定記事の合言葉で延長します"],
-    ["返品・キャンセル", "デジタル商品の性質上、お支払い後の返金には応じかねます。note のメンバーシップを解約すれば、次の更新から終了します"],
+    ...(s.pay === "note" ? [
+      ["支払方法", "note のメンバーシップ(note の決済方法に準じます)"], ["支払時期", "note のメンバーシップの規定に準じます(毎月)"], ["提供時期", "お申し込み後、画面にライセンスキーを表示します。継続はメンバー限定記事の合言葉で延長します"],
+      ["返品・キャンセル", "デジタル商品の性質上、お支払い後の返金には応じかねます。note のメンバーシップを解約すれば、次の更新から終了します"],
+    ] : [
+      ["支払方法", "銀行振込(振込手数料はお客様のご負担となります)"], ["支払時期", "ご利用期限までに、1か月分を前払いでお振込みください"],
+      ["提供時期", "お申し込み後、画面にライセンスキーを表示します(無料お試し)。お振込みを確認でき次第、ご利用期限を1か月延長し、メールでお知らせします"],
+      ["返品・キャンセル", "デジタル商品の性質上、お支払い後の返金には応じかねます。お振込みをやめれば、期限の翌日から利用が止まります(解約の手続きは不要です)"],
+    ]),
     ["動作環境", "iPhone(Safari)推奨。Android(Firefox)・パソコン(Chrome・Edge・Firefox)でも動作します。東カレのアカウントが必要です"],
   ];
   return new Response(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>特定商取引法に基づく表記</title>${STYLE}</head><body><header>特定商取引法に基づく表記</header><main><div class="card"><table>
@@ -420,6 +494,7 @@ async function adminPost(req, env, url) {
   } else if (act === "settings") {
     const s = {};
     for (const [k] of SETTINGS_FIELDS) s[k] = String(f.get(k) || "").slice(0, k === "passes" ? 1500 : 200);
+    s.pay = s.pay === "note" ? "note" : "bank";
     await putJSON(env, "lic_settings", s);
   } else if (act === "issue") {
     // 申し込み(または手入力)から発行: 今日から1か月
@@ -433,7 +508,12 @@ async function adminPost(req, env, url) {
       list.splice(idx, 1);
       await putJSON(env, "lic_pending", list);
     }
-    return Response.redirect(`${url.origin}/lic/admin?t=${url.searchParams.get("t")}&new=${k}`, 303);
+    if (all[k].email) {
+      const { queueMail } = await import("./mailtext.js");
+      await queueMail(env, { to: all[k].email, kind: "key", subject: "東カレアシスタント: ライセンスキーをお送りします",
+        body: `${all[k].name} 様\n\nお振込みを確認しました。ありがとうございます。\nライセンスキーは次のとおりです(ご利用期限: ${all[k].until})。\n\n${k}\n\n導入マニュアルの「CONFIG」に、次の1行を足してください。\nLICENSE_KEY=${k}\n\n導入マニュアル: ${url.origin}/lic/manual\n\n東カレアシスタント` });
+    }
+    return Response.redirect(`${url.origin}/lic/admin?t=${url.searchParams.get("t")}&new=${k}&sent=${all[k].email ? 1 : 0}`, 303);
   } else if (act === "drop") {
     const list = await getJSON(env, "lic_pending", []);
     list.splice(Number(f.get("pending")), 1);
@@ -446,6 +526,11 @@ async function adminPost(req, env, url) {
       l.stopped = false;
       l.trial = false;
       (l.pays = l.pays || []).push(today);
+      if (l.email) {
+        const { queueMail } = await import("./mailtext.js");
+        await queueMail(env, { to: l.email, kind: "paid_ok", subject: "東カレアシスタント: お振込みを確認しました",
+          body: `${l.name || ""} 様\n\nお振込みを確認しました。ありがとうございます。\nご利用期限を ${l.until} まで延ばしました。\n\n東カレの画面を開き直すと、そのまま使えます(止まっていた場合も、数分で再開します)。\n次回も、期限までに月額${PRICE.toLocaleString()}円をお振込みください。毎月の継続は、ネットバンクの「定額自動振込」が便利です。\n\n東カレアシスタント` });
+      }
     } else if (act === "undo" && l.pays?.length) {
       // 押し間違いの取り消し(1か月戻す)
       const [y, m, d] = l.until.split("-").map(Number);
@@ -487,12 +572,13 @@ async function adminPage(env, url) {
   const askRows = asks.map((x) => `<details style="margin:6px 0"><summary><span class="s">${esc(new Date(x.at + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " "))}</span> ${esc(x.q)}</summary><div class="s" style="white-space:pre-wrap;margin:6px 0 0 12px">${esc(x.a)}</div></details>`).join("");
   const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>ライセンス管理</title>${STYLE}</head><body>
 <header>ライセンス管理</header><main>
-${nl ? `<div class="card" style="border-color:#B08D57"><h2>キーを発行しました → この文面をメールで送ってください</h2><textarea rows="10" id="m" readonly>${esc(mail)}</textarea>
+${nl ? `<div class="card" style="border-color:#B08D57"><h2>${url.searchParams.get("sent") === "1" ? "キーを発行して、お客さんにメールで送りました(念のため文面も出しています)" : "キーを発行しました → この文面をメールで送ってください"}</h2><textarea rows="10" id="m" readonly>${esc(mail)}</textarea>
 <div class="row"><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('m').value).then(()=>this.textContent='コピーしました')">文面をコピー</button>
 <a class="btn sub" style="background:#fff;color:#B08D57;border:1px solid #B08D57" href="mailto:${esc(nl.email)}?subject=${encodeURIComponent("東カレアシスタント ライセンスキー")}&body=${encodeURIComponent(mail)}">メールアプリで開く</a></div></div>` : ""}
 ${s.join ? `<div class="card" style="border-color:#B08D57"><h2>今月の合言葉</h2><div class="big">${esc(s.pass || "(未設定)")}</div>
 <form method="post" class="row"><input type="hidden" name="act" value="pass"><input name="pass" placeholder="新しい合言葉" style="flex:1"><button>変更</button></form>
 <div class="s">月が変わったら新しくして、note のメンバーシップ限定記事にも同じものを書いてください。会員は東カレの画面で入れると1か月延びます。</div></div>` : ""}
+${s.pay !== "note" && !s.bank ? `<div class="card" style="border-color:#c0392b"><h2 class="ng">振込先が未設定です</h2><div class="s">下の「販売者の情報」の「振込先」に口座を入れて保存してください。お客さんの画面・申し込みページに表示されます。</div></div>` : ""}
 <div class="card"><h2>有料 ${active}人・月 ${(active * PRICE).toLocaleString()}円${trying ? `　お試し中 ${trying}人` : ""}</h2><div class="s">申し込みページ: <a href="/lic/apply">${esc(url.origin)}/lic/apply</a>(これをお客さんに送る)</div></div>
 <div class="card"><h2>新しい申し込み ${pending.length}件</h2>${pending.length ? `<table>${pend}</table>` : '<div class="s">まだありません</div>'}</div>
 <div class="card"><h2>お客さん ${Object.keys(all).length}人</h2>${rows ? `<table>${rows}</table>` : '<div class="s">まだいません</div>'}
@@ -500,7 +586,10 @@ ${s.join ? `<div class="card" style="border-color:#B08D57"><h2>今月の合言�
 <label>お名前</label><input name="name" required><label>メール</label><input name="email"><label>振込名義</label><input name="kana"><button>発行(今日から1か月)</button></form></details></div>
 <div class="card"><h2>マニュアルへの質問(新しい順・最大30件)</h2>${askRows || '<div class="s">まだありません</div>'}<div class="s" style="margin-top:6px">同じ質問が多いところは、マニュアルの書き方を直すと迷う人が減ります。</div></div>
 <div class="card"><h2>販売者の情報(申し込みページ・特商法の表記に出ます)</h2><form method="post"><input type="hidden" name="act" value="settings">
-${SETTINGS_FIELDS.map(([k, label, ph]) => `<label>${label}</label><input name="${k}" value="${esc(s[k])}" placeholder="${esc(ph)}">`).join("")}<button>保存</button></form>
+${SETTINGS_FIELDS.map(([k, label, ph]) => k === "pay"
+  ? `<label>${label}</label><select name="pay" style="width:100%;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line)"><option value="bank"${s.pay !== "note" ? " selected" : ""}>銀行振込(入金を見て「入金確認 ＋1か月」を押す)</option><option value="note"${s.pay === "note" ? " selected" : ""}>note のメンバーシップ+合言葉</option></select>`
+  : (s.pay !== "note" && ["join", "article", "pass", "passes"].includes(k)) ? `<input type="hidden" name="${k}" value="${esc(s[k])}">`
+  : `<label>${label}</label><input name="${k}" value="${esc(s[k])}" placeholder="${esc(ph)}">`).join("")}<button>保存</button></form>
 <div class="s" style="margin-top:6px"><a href="/lic/law">特商法の表記を確認</a></div></div>
 </main></body></html>`;
   return new Response(html, { headers: H });
