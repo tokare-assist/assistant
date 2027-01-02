@@ -237,6 +237,32 @@ def run_nudge_only():
 DATE_WORDS = re.compile(r"日程|空いて|あいて|候補日|何日|いつ頃|いつごろ|ご飯行|飲みに行|お茶し|予約|待ち合わせ|行きましょう|行きません")
 
 
+LINE_WORDS = re.compile(r"line\.me/|LINE\s*の?\s*(ID|ＩＤ|交換|追加|送|教え|QR|やって|で)|ライン\s*の?\s*(ID|交換|追加|教え)|ID\s*[:：]", re.I)
+
+
+def line_exchanged(real):
+    """LINE 交換まで進んだか: LINE の話(リンク・ID・交換の打診)が出て、そのあと相手から返事がある。"""
+    for i, m in enumerate(real):
+        if LINE_WORDS.search(m.get("text") or ""):
+            if m["from"] == "them" or any(x["from"] == "them" for x in real[i + 1:]):
+                return True
+    return False
+
+
+def start_date(msgs, today=None):
+    """トークの最初の日付(マッチした日の目安)を YYYY-MM-DD で。画面の日付は「01/02」など年がないので、今日より先なら去年。"""
+    today = today or _now().date()
+    for m in msgs:
+        d = re.search(r"(?:(\d{4})[/年-])?(\d{1,2})[/月-](\d{1,2})", m.get("date") or "")
+        if d:
+            y = int(d.group(1)) if d.group(1) else today.year
+            mo, da = int(d.group(2)), int(d.group(3))
+            if not d.group(1) and (mo, da) > (today.month, today.day):
+                y -= 1
+            return f"{y:04d}-{mo:02d}-{da:02d}"
+    return today.isoformat()
+
+
 def _funnel(t, chats):
     """成績ページ用: マッチ → 自分から送った → 返信あり → 日程の話 の人数を数える。
     一覧の更新時刻が変わった人だけトークを読み直す(前回の結果を使い回す)。"""
@@ -245,7 +271,7 @@ def _funnel(t, chats):
     out = {}
     for c in chats:
         old = cache.get(c["id"])
-        if old and old.get("when") == c["when"]:
+        if old and old.get("when") == c["when"] and "line" in old:  # 古い形式(LINE交換を数える前)は1回だけ読み直す
             out[c["id"]] = old
             continue
         if c not in safe:
@@ -253,17 +279,26 @@ def _funnel(t, chats):
                 out[c["id"]] = old  # 相手から新着がある人は開かない(既読がつくため)。前回の結果のまま
             continue
         try:
-            real = [m for m in t.chat(c["id"]) if m["from"] != "system"]
+            msgs = t.chat(c["id"])
+            real = [m for m in msgs if m["from"] != "system"]
         except Exception:
             continue
         mine = [i for i, m in enumerate(real) if m["from"] == "me"]
         replied = bool(mine) and any(m["from"] == "them" for m in real[mine[0] + 1:])
         out[c["id"]] = {"when": c["when"], "sent": bool(mine), "replied": replied,
+                        "talked": bool(mine) and any(m["from"] == "them" for m in real),
+                        "line": line_exchanged(real),
+                        "start": (old or {}).get("start") or start_date(msgs),
                         "date": any(DATE_WORDS.search(m["text"] or "") for m in real)}
     state.put("funnel_cache", out)
     v = list(out.values())
+    # 獲得ファネル用: 直近30日にマッチした人だけで数える(返信・LINE交換)
+    cut = (_now().date() - datetime.timedelta(days=30)).isoformat()
+    r30 = [x for x in v if (x.get("start") or "") >= cut]
     state.put("funnel", {"total": len(v), "sent": sum(x["sent"] for x in v), "replied": sum(x["replied"] for x in v),
-                         "date_talk": sum(x["date"] for x in v), "updated": _now().strftime("%m/%d %H:%M")})
+                         "date_talk": sum(x["date"] for x in v), "updated": _now().strftime("%m/%d %H:%M"),
+                         "d30": {"talks": len(r30), "talked": sum(bool(x.get("talked")) for x in r30),
+                                 "line": sum(bool(x.get("line")) for x in r30)}})
 
 def run():
     try:  # アポが決まった相手のお知らせメール(前回の分で送れていないもの)

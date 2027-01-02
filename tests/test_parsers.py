@@ -394,3 +394,18 @@ def test_mailer_display_name_with_real_name():
     from bot import mailer
     assert mailer.disp({"name": "リリ", "realName": "美咲"}) == "リリ(美咲)"
     assert mailer.disp({"name": "リリ"}) == "リリ"
+
+
+def test_line_exchanged_and_start_date():
+    import datetime
+    from bot.check import line_exchanged, start_date
+    me = lambda t: {"from": "me", "text": t}
+    them = lambda t: {"from": "them", "text": t}
+    assert line_exchanged([me("よかったらLINE交換しましょう！"), them("いいですよ！")])
+    assert line_exchanged([me("こんにちは"), them("LINEのIDです abc123")])
+    assert not line_exchanged([me("もうアプリやめるのでよかったらLINE交換しましょう！")]), "返事がなければ交換できていない"
+    assert not line_exchanged([me("こんにちは"), them("よろしくです")])
+    today = datetime.date(2027, 1, 2)
+    assert start_date([{"date": "12/28"}, {"date": "01/02"}], today) == "2026-12-28"
+    assert start_date([{"date": "01/01"}], today) == "2027-01-01"
+    assert start_date([{"date": ""}], today) == "2027-01-02"

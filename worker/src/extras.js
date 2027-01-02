@@ -365,9 +365,43 @@ export async function lastDays(env, n) {
 export const likesOf = (s) => (s.like_search || 0) + (s.like_thanks || 0) + (s.like_foot || 0) + (s.like_cloud || 0);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
 
+// 獲得ファネル(直近30日): いいね → マッチ → 返信 → LINE交換 → アポ。率がいちばん低い段階が改善ポイント
+export function acquisition(days, funnel, appos) {
+  const d30 = days.slice(-30);
+  const sum = (f) => d30.reduce((a, s) => a + f(s), 0);
+  const cut = Date.now() - 30 * 86400e3;
+  const st = [
+    ["❤️ いいね", sum(likesOf)],
+    // マッチは日々の記録、返信以降はトークを読んだ記録から数える。記録の取りこぼしで逆転しないよう、多いほうをマッチにする
+    ["💞 マッチ", Math.max(sum((s) => s.match || 0), funnel?.d30?.talks || 0)],
+    ["💬 返信", funnel?.d30 ? funnel.d30.talked : null],
+    ["🟢 LINE交換", funnel?.d30 ? funnel.d30.line : null],
+    ["📅 アポ", (appos || []).filter((a) => (a.at || 0) > cut).length],
+  ];
+  const names = ["マッチ率", "返信率", "LINE交換率", "アポ率"];
+  const rates = names.map((n, i) => {
+    const a = st[i][1], b = st[i + 1][1];
+    return { n, v: a && b !== null && a !== null ? Math.min(100, Math.round((b / a) * 1000) / 10) : null };
+  });
+  // いちばん落ちている段階(いいね→マッチは桁が違うので、マッチ以降で比べる)
+  const low = rates.slice(1).filter((r) => r.v !== null).sort((x, y) => x.v - y.v)[0];
+  const hint = {
+    返信率: "返信率が低め: 1通目(マッチ直後の挨拶)とプロフィール写真を見直すと上がりやすいです",
+    LINE交換率: "LINE交換率が低め: 会話が続いている相手に、早めに日程かLINEの話を出してみましょう",
+    アポ率: "アポ率が低め: 付箋で「ここで誘って」と指示すると、AI が誘うタイミングを早めます",
+  }[low?.n] || "";
+  const box = (label, n) => `<div class="st"><span>${label}</span><b>${n === null ? "—" : Number(n).toLocaleString()}</b></div>`;
+  const arr = (r) => `<div class="ar${low && r.n === low.n ? " low" : ""}"><i>↓</i>${r.n} <b>${r.v === null ? "—" : r.v + "%"}</b></div>`;
+  return `<div class="card"><h2>🎯 獲得ファネル <span class="s">直近30日</span></h2>
+    <p class="s">いいねからアポまでの各段階の通過率です。率が低い段階が、改善ポイント(写真・プロフィール・会話)の目安になります。</p>
+    <div class="acq">${st.map((x, i) => box(x[0], x[1]) + (i < rates.length ? arr(rates[i]) : "")).join("")}</div>
+    ${hint ? `<p class="s" style="margin-top:8px">💡 ${hint}</p>` : ""}
+    ${funnel?.d30 ? "" : '<p class="s">返信・LINE交換は、次の定期チェック(3時間ごと)で集計されます</p>'}</div>`;
+}
+
 export async function statsPage(env, url) {
-  const [days, funnel0, cloud0, mode0, pai0, opener0, nudges0, line0, area0] = await Promise.all([lastDays(env, 30), getJSON(env, "funnel", null), getCloud(env),
-    env.KV.get("model_mode"), getJSON(env, "profile_ai", null), env.KV.get("opener_text"), getJSON(env, "nudge_texts", null), env.KV.get("line_link"), env.KV.get("appo_area")]);
+  const [days, funnel0, cloud0, mode0, pai0, opener0, nudges0, line0, area0, appos0] = await Promise.all([lastDays(env, 30), getJSON(env, "funnel", null), getCloud(env),
+    env.KV.get("model_mode"), getJSON(env, "profile_ai", null), env.KV.get("opener_text"), getJSON(env, "nudge_texts", null), env.KV.get("line_link"), env.KV.get("appo_area"), getJSON(env, "appo_list", [])]);
   const sum = (arr, f) => arr.reduce((a, s) => a + f(s), 0);
   const d7 = days.slice(-7);
   const t = days[days.length - 1];
@@ -385,14 +419,15 @@ export async function statsPage(env, url) {
     : match7 / like7 >= 0.1 ? "マッチ率いい感じです。この条件のまま数を増やすのがおすすめ"
     : skip7 > like7 * 2 ? "飛ばす人が多めです。除外ワードやAIの合格ラインを少しゆるめても良さそう"
     : "いいね返し(💌)は相手から来ているぶんマッチしやすいので、こまめに回すのがおすすめ";
-  const f = funnel ? `
+  const g = acquisition(days, funnel, appos0);
+  const f = g + (funnel ? `
     <div class="card"><h2>💬 トークの進み具合 <span class="s">${funnel.updated || ""}時点・直近${funnel.total}人</span></h2>
       <div class="fun">
         <div><b>${funnel.total}</b><span>マッチ</span></div><em>›</em>
         <div><b>${funnel.sent}</b><span>自分から送った</span><small>${pct(funnel.sent, funnel.total)}</small></div><em>›</em>
         <div><b>${funnel.replied}</b><span>返信あり</span><small>${pct(funnel.replied, funnel.sent)}</small></div><em>›</em>
         <div><b>${funnel.date_talk}</b><span>日程の話</span><small>${pct(funnel.date_talk, funnel.replied)}</small></div>
-      </div></div>` : `<div class="card"><h2>💬 トークの進み具合</h2><p class="s">次の定期チェック(3時間ごと)で集計されます</p></div>`;
+      </div></div>` : `<div class="card"><h2>💬 トークの進み具合</h2><p class="s">次の定期チェック(3時間ごと)で集計されます</p></div>`);
   const yen = (u) => Math.round((u / 1e6) * 155).toLocaleString();
   const ym = t.day.slice(0, 7);
   const monthU = sum(days.filter((s) => s.day.startsWith(ym)), (s) => s.cost_u || 0);
@@ -483,6 +518,9 @@ h2{font-size:14px;margin:0 0 10px;color:#6d5631}
 .b{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}
 .col{flex:1;width:100%;display:flex;align-items:flex-end}.col i{display:block;width:100%;background:var(--g);border-radius:3px 3px 0 0;min-height:1px}
 .m{font-size:9px;height:12px}.d{font-size:9px;color:#aaa}
+.acq{display:flex;flex-direction:column;gap:0}.acq .st{display:flex;align-items:center;justify-content:space-between;background:#faf7f1;border:1px solid var(--line,#efe5d3);border-radius:12px;padding:10px 14px}
+.acq .st span{font-size:13px;color:#6d5631}.acq .st b{font-size:24px;font-variant-numeric:tabular-nums}
+.acq .ar{display:flex;align-items:center;gap:8px;padding:4px 0 4px 18px;font-size:12px;color:#8a7a60}.acq .ar i{font-style:normal;color:#c9b78f}.acq .ar b{font-size:14px;color:#222}.acq .low b{color:#c0392b}
 .fun{display:flex;align-items:center;justify-content:space-between;text-align:center;gap:2px}
 .fun div{flex:1}.fun b{display:block;font-size:20px}.fun span{display:block;font-size:10px;color:#888}.fun small{font-size:11px;color:var(--g);font-weight:bold}
 .fun em{color:#ccc;font-style:normal}
