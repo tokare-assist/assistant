@@ -201,6 +201,14 @@ export async function sinceSummary(env, since) {
   const matches = Object.values((await getJSON(env, "match_log", {})) || {}).filter((v) => v.at > since).length;
   const appos = log.filter((e) => e.kind === "appo").map((e) => ({ pid: e.pid, name: e.name }));
   const latest = sent.slice(0, 3).map((e) => ({ pid: e.pid, name: e.name, text: String((e.parts || [])[0] || "").slice(0, 40), at: e.at }));
+  // この7日間の合計(前回から数件だけでも、AI がふだんどれだけ動いているかが伝わるように)
+  const wk = Date.now() - 7 * 86400e3;
+  const all = (await getJSON(env, "auto_log", [])) || [];
+  const wMsgs = all.filter((e) => e.at > wk && e.kind !== "appo").reduce((n, e) => n + Math.max(1, (e.parts || []).length), 0);
+  const wMatches = Object.values((await getJSON(env, "match_log", {})) || {}).filter((v) => v.at > wk).length;
+  let wLikes = 0;
+  try { const { lastDays, likesOf } = await import("./extras.js"); wLikes = (await lastDays(env, 7)).reduce((n, d) => n + likesOf(d), 0); } catch (e) {}
+  const week = { msgs: wMsgs, likes: wLikes, matches: wMatches, appos: all.filter((e) => e.at > wk && e.kind === "appo").length, minutes: wMsgs * 3 };
   return { since, msgs, people, replies: sent.filter((e) => e.kind === "reply").length, nudges: sent.filter((e) => e.kind === "nudge").length,
-    openers: sent.filter((e) => e.kind === "opener").length, matches, appos, latest, minutes: msgs * 3 };
+    openers: sent.filter((e) => e.kind === "opener").length, matches, appos, latest, minutes: msgs * 3, week };
 }

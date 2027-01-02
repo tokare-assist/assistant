@@ -215,6 +215,15 @@
       box.innerHTML = `<div style="font-size:12px;color:#bba98a">おかえりなさい。前回(${ago}前)から、AI がやったこと</div>`
         + `<div style="display:flex;gap:6px;margin:10px 0 8px">${stat(r.msgs, "通 返信")}${stat(r.people, "人と やり取り")}${stat(r.matches, "人 新マッチ")}${ap ? stat(ap, "件 アポ") : ""}</div>`
         + (r.minutes ? `<div style="font-size:12px;color:#d9c8a6">⏱ メッセージを考える時間 約${r.minutes}分ぶんを代わりにやりました</div>` : "")
+        + (() => { // この7日間の合計(大きな数字で、ふだんの働きぶりを見せる)
+          const w = r.week || {};
+          if (!w.msgs && !w.likes && !w.matches) return "";
+          const big = (n, label) => `<div style="flex:1;min-width:0;text-align:center"><b style="display:block;font-size:22px;color:#fff;font-variant-numeric:tabular-nums">${Number(n || 0).toLocaleString()}</b><span style="font-size:11px;color:#bba98a">${label}</span></div>`;
+          const hrs = w.minutes >= 600 ? `約${Math.round(w.minutes / 60)}時間` : w.minutes >= 60 ? `約${Math.round(w.minutes / 6) / 10}時間` : `約${w.minutes || 0}分`;
+          return `<div style="margin-top:10px;padding:10px 8px 8px;border-radius:12px;background:rgba(176,141,87,.14)"><div style="font-size:11px;color:#bba98a;text-align:center">この7日間の合計</div>`
+            + `<div style="display:flex;gap:4px;margin-top:4px">${big(w.msgs, "通 AIが返信")}${big(w.likes, "人に いいね")}${big(w.matches, "人と マッチ")}${w.appos ? big(w.appos, "件 アポ") : ""}</div>`
+            + (w.minutes ? `<div style="font-size:11px;color:#d9c8a6;text-align:center;margin-top:4px">メッセージを考える時間 ${hrs}ぶんを節約</div>` : "") + `</div>`;
+        })()
         + (r.latest || []).map((l) => `<div style="margin-top:6px;font-size:12px;color:#cfc2a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">🤖 ${esc(l.name || "")}さんへ「${esc(l.text)}」</div>`).join("")
         + `<a class="ta-wb-go" href="${WORKER}/assist/autolog?t=${TOKEN}" style="display:block;margin-top:10px;text-align:center;background:#B08D57;color:#fff;border-radius:20px;padding:10px;font-weight:700;text-decoration:none;min-height:44px;box-sizing:border-box">AI が送ったメッセージを見る</a>`
         + '<button aria-label="閉じる" style="position:absolute;right:6px;top:4px;background:none;border:0;color:#999;font-size:22px;min-width:36px;min-height:36px">×</button>';

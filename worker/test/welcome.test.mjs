@@ -31,3 +31,28 @@ test("おかえりカードはトークの中では出さず、20分以内の開
   assert.ok(/friend\\\/chat\\\/[\s\S]{0,80}ta-welcome/.test(src));
   assert.ok(src.includes("now - seen < 20 * 60e3"));
 });
+
+test("この7日間の合計(AIの返信・いいね・マッチ)も返す。8日より前は数えない", async () => {
+  const now = Date.now(), D = 86400e3;
+  const day = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+  const env = makeEnv({
+    auto_log: [
+      { at: now - 1000, pid: "1", kind: "reply", parts: ["a", "b"] },
+      { at: now - 3 * D, pid: "2", kind: "nudge", parts: ["c"] },
+      { at: now - 2 * D, pid: "2", kind: "appo", parts: [] },
+      { at: now - 9 * D, pid: "3", kind: "reply", parts: ["古い"] },
+    ],
+    match_log: { 1: { at: now - D }, 2: { at: now - 10 * D } },
+    [`stats:${day(now)}`]: { like_search: 30, like_cloud: 20 },
+    [`stats:${day(now - 2 * D)}`]: { like_search: 15 },
+    [`stats:${day(now - 20 * D)}`]: { like_search: 999 },
+  });
+  const r = await sinceSummary(env, now - 60e3);
+  assert.equal(r.msgs, 2, "前回からは2通");
+  assert.deepEqual(r.week, { msgs: 3, likes: 65, matches: 1, appos: 1, minutes: 9 });
+});
+
+test("おかえりカードに「この7日間の合計」を大きな数字で出す", () => {
+  assert.ok(src.includes("この7日間の合計"));
+  assert.ok(src.includes("人に いいね"));
+});

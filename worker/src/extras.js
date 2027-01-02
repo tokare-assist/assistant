@@ -355,14 +355,14 @@ export async function trackMatches(env, chats) {
 // ---------- 成績ページ ----------
 // 30日分を1つずつ順番に読むと、空の日の読み込み待ちが積み重なって7秒以上かかっていた(「押しても開かない」の原因)。
 // まとめて同時に読み、もう変わらない過去の日は1時間キャッシュする
-async function lastDays(env, n) {
+export async function lastDays(env, n) {
   const today = jst().toISOString().slice(0, 10);
   const days = [...Array(n)].map((_, k) => new Date(jst().getTime() - (n - 1 - k) * 86400 * 1000).toISOString().slice(0, 10));
   const vals = await Promise.all(days.map((d) => env.KV.get(`stats:${d}`, d === today ? undefined : { cacheTtl: 3600 }).catch(() => null)));
   return days.map((d, k) => ({ day: d, ...(vals[k] ? JSON.parse(vals[k]) : {}) }));
 }
 
-const likesOf = (s) => (s.like_search || 0) + (s.like_thanks || 0) + (s.like_foot || 0) + (s.like_cloud || 0);
+export const likesOf = (s) => (s.like_search || 0) + (s.like_thanks || 0) + (s.like_foot || 0) + (s.like_cloud || 0);
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "—");
 
 export async function statsPage(env, url) {
