@@ -128,3 +128,26 @@ test("振込: 管理画面で「入金確認 ＋1か月」を押すと期限が�
   assert.equal(m.to, "y@example.com");
   assert.match(m.body, /2099-02-10 まで延ばしました/);
 });
+
+test("リポスト割: 引用リポストのURLを入れて申し込むと初月4,000円。お知らせ・確認にも4,000円が出て、1回払ったら5,000円に戻る", async () => {
+  globalThis.fetch = async () => new Response("{}");
+  const { repostUrl, priceFor, expiredScript } = await import("../src/lic.js");
+  assert.equal(repostUrl("https://x.com/abc_1/status/123456?s=20"), "https://x.com/abc_1/status/123456");
+  assert.equal(repostUrl("https://example.com/x"), "");
+  const env = makeEnv({ lic_settings: { bank: "テスト銀行" } });
+  const f = new FormData(); f.set("name", "テスト"); f.set("email", "r@example.com"); f.set("kana", "テスト"); f.set("repost", "https://x.com/abc/status/999");
+  const res = await call(env, "/lic/apply", { method: "POST", body: f });
+  const html = await res.clone().text();
+  assert.match(html, /4,000円をお振込み\(初月・リポスト割\)/);
+  const k = await keyOf(res);
+  const lic = kv(env, "licenses")[k];
+  assert.equal(lic.promo.url, "https://x.com/abc/status/999");
+  assert.equal(priceFor(lic), 4000);
+  const chk = await (await call(env, `/lic/check?key=${k}`)).json();
+  assert.equal(chk.price, 4000);
+  assert.match(expiredScript({ ok: false, reason: "expired", trial: true, mode: "bank", bank: "テスト銀行", price: 4000 }), /4,000円\(初月・リポスト割\)を下の口座/);
+  assert.equal(priceFor({ ...lic, pays: ["2027-01-01"] }), 5000);
+  const apply = await (await call(env, "/lic/apply")).text();
+  assert.match(apply, /引用リポストのURL/);
+  assert.match(apply, /#PR/);
+});

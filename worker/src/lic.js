@@ -6,6 +6,11 @@
 const H = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" };
 const J = { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" };
 const PRICE = 5000;
+const PROMO_PRICE = 4000; // 引用リポスト割(#PR を付けて記事を引用リポストした人は初月だけこの値段)
+// 次に振り込んでもらう金額: リポスト割の人は、まだ1回も払っていなければ初月の値段
+export const priceFor = (lic) => (lic && lic.promo && !(lic.pays || []).length ? PROMO_PRICE : PRICE);
+// 引用リポストの URL(X / Twitter の投稿)だけ受け付ける
+export const repostUrl = (u) => { u = String(u || "").trim().slice(0, 200); return /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+/.test(u) ? u.split("?")[0] : ""; };
 
 const getJSON = async (env, key, def) => {
   const v = await env.KV.get(key);
@@ -43,7 +48,7 @@ export async function licenseState(env) {
     const inst = [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
     const r = await fetch(`${env.LICENSE_SERVER}/lic/check?key=${encodeURIComponent(env.LICENSE_KEY)}&inst=${inst}&acct=${encodeURIComponent(env.TOUKARE_ID || "")}`, { signal: AbortSignal.timeout(8000) });
     const d = await r.json();
-    const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "note", join: d.join || "", article: d.article || "", bank: d.bank || "", trial: !!d.trial, at: Date.now(), key: env.LICENSE_KEY };
+    const v = { ok: !!d.ok, until: d.until || "", days: d.days ?? -1, reason: d.ok ? "" : d.reason || "expired", apply: d.apply || "", mode: d.mode || "note", join: d.join || "", article: d.article || "", bank: d.bank || "", price: d.price || 0, trial: !!d.trial, at: Date.now(), key: env.LICENSE_KEY };
     await putJSON(env, "lic_cache", v);
     return v;
   } catch (e) {
@@ -92,14 +97,15 @@ function noticeScript(st, expired) {
 
 // 振込で続ける人向け: 振込先と「振り込みました」ボタン(押すと販売者にメールが届く)
 function bankNotice(st, expired) {
+  const yen = Number(st.price || PRICE).toLocaleString() + (st.price && st.price < PRICE ? "円(初月・リポスト割)" : "円");
   let msg;
   if (st.reason === "nokey") msg = "ライセンスキーが設定されていません。CONFIG に LICENSE_KEY を足して、セットアップをもう一度実行してください。";
   else if (st.reason === "other") msg = "このライセンスキーは別の環境で使われています。1つのキーは1人(1つの環境)でのみ使えます。入れ直した場合は販売者にご連絡ください。";
-  else if (st.reason === "trialused") msg = "この東カレのアカウントは、もうお試しを使っています。続けるには、月額5,000円を下の口座にお振込みください。";
-  else if (expired && st.trial) msg = "無料お試しが終わりました。続けて使うには、月額5,000円を下の口座にお振込みください。入金を確認でき次第、すぐ再開します。";
-  else if (expired) msg = `ご利用期限(${st.until || "—"})が切れました。続けて使うには、月額5,000円を下の口座にお振込みください。入金を確認でき次第、すぐ再開します。`;
-  else if (st.trial) msg = `無料お試しは ${st.days <= 0 ? "今日まで" : `あと${st.days}日`}です。続けて使うには、月額5,000円を下の口座にお振込みください。`;
-  else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。続ける場合は、期限までに月額5,000円をお振込みください。`;
+  else if (st.reason === "trialused") msg = `この東カレのアカウントは、もうお試しを使っています。続けるには、${yen}を下の口座にお振込みください。`;
+  else if (expired && st.trial) msg = `無料お試しが終わりました。続けて使うには、${yen}を下の口座にお振込みください。入金を確認でき次第、すぐ再開します。`;
+  else if (expired) msg = `ご利用期限(${st.until || "—"})が切れました。続けて使うには、${yen}を下の口座にお振込みください。入金を確認でき次第、すぐ再開します。`;
+  else if (st.trial) msg = `無料お試しは ${st.days <= 0 ? "今日まで" : `あと${st.days}日`}です。続けて使うには、${yen}を下の口座にお振込みください。`;
+  else msg = `ご利用期限は ${st.until}(${st.days <= 0 ? "今日" : `あと${st.days}日`})です。続ける場合は、期限までに${yen}をお振込みください。`;
   const canPay = !["nokey", "other"].includes(st.reason);
   const bank = canPay ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#2a241c">振込先: ${esc(st.bank || "(準備中です。販売者にお問い合わせください)")}<br><span style="font-size:12px;color:#c9b894">名義はお申し込みのときのカタカナでお願いします。振込手数料はご負担ください。</span></div>
 <button data-paid style="margin-top:8px;border:0;border-radius:16px;background:#B08D57;color:#fff;padding:7px 14px;font-size:14px;font-weight:bold">振り込みました</button><div data-r style="font-size:12px;margin-top:4px"></div>` : "";
@@ -251,7 +257,7 @@ async function check(env, url) {
   const acct = (url.searchParams.get("acct") || "").slice(0, 64);
   if (lic.trial && acct) {
     const used = (await getJSON(env, "trial_accts", {})) || {};
-    if (used[acct] && used[acct] !== key) return new Response(JSON.stringify({ ok: false, reason: "trialused", until: lic.until, apply, ...modeOf(await settings(env)) }), { headers: J });
+    if (used[acct] && used[acct] !== key) return new Response(JSON.stringify({ ok: false, reason: "trialused", until: lic.until, apply, price: priceFor(lic), ...modeOf(await settings(env)) }), { headers: J });
     if (!used[acct]) { used[acct] = key; await putJSON(env, "trial_accts", used); }
   }
   // お試しの3日間は、キーを出した日ではなく「ツールが実際に動き始めた日」から数える(導入に手間取っても試す時間が減らない)
@@ -273,7 +279,7 @@ async function check(env, url) {
     await putJSON(env, "licenses", all);
   }
   const st = await settings(env);
-  return new Response(JSON.stringify({ ok: days >= 0, until: lic.until, days, reason: days >= 0 ? "" : "expired", apply, trial: !!lic.trial, ...modeOf(st) }), { headers: J });
+  return new Response(JSON.stringify({ ok: days >= 0, until: lic.until, days, reason: days >= 0 ? "" : "expired", apply, trial: !!lic.trial, price: priceFor(lic), ...modeOf(st) }), { headers: J });
 }
 
 // 振込で続ける人が「振り込みました」を押した → 販売者にメール(1つのキーにつき1日3回まで)
@@ -288,7 +294,7 @@ async function paid(req, env) {
   await env.KV.put(k, String(n + 1), { expirationTtl: 172800 });
   const { queueMail } = await import("./mailtext.js");
   await queueMail(env, { to: "self", kind: "paid", subject: `💴 振込の連絡: ${String(lic.name || "").slice(0, 30)}さん(名義 ${String(lic.kana || "").slice(0, 30)})`,
-    body: `お客さんが「振り込みました」を押しました。\n\nお名前: ${lic.name || ""}\n振込名義: ${lic.kana || "(未登録)"}\nメール: ${lic.email || ""}\nキー: ${key}\n今の期限: ${lic.until}${lic.trial ? "(お試し)" : ""}\n\n入金を確認できたら、管理画面でこの人の「入金確認 ＋1か月」を押してください。押すと、お客さんに確認のメールが自動で届きます。` });
+    body: `お客さんが「振り込みました」を押しました。\n\nお名前: ${lic.name || ""}\n振込名義: ${lic.kana || "(未登録)"}\nメール: ${lic.email || ""}\nキー: ${key}\n今の期限: ${lic.until}${lic.trial ? "(お試し)" : ""}\n今回の金額: ${priceFor(lic).toLocaleString()}円${lic.promo && !(lic.pays || []).length ? `(初月・リポスト割: ${lic.promo.url})` : ""}\n\n入金を確認できたら、管理画面でこの人の「入金確認 ＋1か月」を押してください。押すと、お客さんに確認のメールが自動で届きます。` });
   return new Response(JSON.stringify({ ok: true }), { headers: J });
 }
 
@@ -381,6 +387,8 @@ async function applyPage(env, url) {
 <form method="post"><label>お名前</label><input name="name" required maxlength="40">
 <label>メールアドレス(ライセンスキーをお送りします)</label><input name="email" type="email" required maxlength="80">
 <label>振込名義(カタカナ)</label><input name="kana" required maxlength="40" placeholder="例: ヤマダ タロウ">
+<label>🔁 引用リポストのURL(任意・入れると初月 ${PROMO_PRICE.toLocaleString()}円)</label><input name="repost" type="url" maxlength="200" placeholder="https://x.com/あなたのID/status/…">
+<div class="s">紹介記事を、文中に <b>#PR</b> を入れて X で引用リポストし、その投稿のURLを貼ってください(割引と引き換えの投稿は広告にあたるため、#PR が必要です)。確認できない場合は通常の料金になります。</div>
 <button>申し込む</button></form></div>
 <div class="card"><h2>2. 振り込む${trialDays(s) ? "(続ける場合)" : ""}</h2><p>${s.bank ? esc(s.bank) : "(振込先は準備中です)"}</p><div class="s">毎月の継続は、ネットバンクの「定額自動振込」が便利です。振込手数料はご負担ください。</div></div>
 <div class="card"><h2>3. キーを入れる</h2><p>${trialDays(s) ? "申し込み直後に表示されるキー(お試し)を" : "入金確認後にメールでお送りするキーを"}、<a href="/lic/manual">導入マニュアル</a>の「CONFIG」に <b>LICENSE_KEY=キー</b> の1行で足してください。お振込み後も同じキーのまま使えます。</p></div>
@@ -407,6 +415,8 @@ function applyPageNote(s) {
 async function applySubmit(req, env, url) {
   const f = await req.formData();
   const a = { name: String(f.get("name") || "").slice(0, 40), email: String(f.get("email") || "").slice(0, 80), kana: String(f.get("kana") || "").slice(0, 40), at: jstDate() };
+  const rp = repostUrl(f.get("repost"));
+  if (rp) a.promo = { type: "repost", url: rp, at: a.at };
   if (!a.name || !a.email) return Response.redirect(`${url.origin}/lic/apply`, 303);
   const s = await settings(env);
   const days = trialDays(s);
@@ -445,19 +455,19 @@ async function applySubmit(req, env, url) {
   if (days && !used) {
     const today = jstDate();
     const k = newKey();
-    all[k] = { name: a.name, email: a.email, kana: a.kana, until: addDays(today, days - 1), since: today, pays: [], memo: "", trial: true };
+    all[k] = { name: a.name, email: a.email, kana: a.kana, until: addDays(today, days - 1), since: today, pays: [], memo: "", trial: true, ...(a.promo ? { promo: a.promo } : {}) };
     await putJSON(env, "licenses", all);
     trials.push({ email: a.email, kana: a.kana, at: today });
     await putJSON(env, "lic_trials", trials.slice(-2000));
     return page(`<div class="card" style="border-color:#B08D57"><h2>お試しのライセンスキー(${days}日間・${esc(all[k].until)}まで)</h2>
 <p class="big k" style="font-size:20px">${esc(k)}</p><p>導入マニュアルの「CONFIG」に、次の1行を足してください。</p><pre style="background:#1d1a16;color:#f3e6cc;border-radius:10px;padding:10px;overflow-x:auto">LICENSE_KEY=${esc(k)}</pre>
 <p class="s">この画面は保存(スクリーンショット)しておいてください。</p><a class="btn" href="/lic/manual">導入マニュアルを開く</a></div>
-<div class="card"><h2>続ける場合は ${PRICE.toLocaleString()}円をお振込み</h2>${bank}<p class="s">確認でき次第、同じキーの期限を1か月延ばします(お試しの残り日数もそのまま)。</p></div>`);
+<div class="card"><h2>続ける場合は ${priceFor(all[k]).toLocaleString()}円をお振込み${a.promo ? "(初月・リポスト割)" : ""}</h2>${bank}<p class="s">確認でき次第、同じキーの期限を1か月延ばします(お試しの残り日数もそのまま)。</p></div>`);
   }
   const list = await getJSON(env, "lic_pending", []);
   if (list.length < 300) list.push(a);
   await putJSON(env, "lic_pending", list);
-  return page(`<div class="card"><h2>お振込みをお願いします</h2>${used && days ? '<p class="s">お試しは1回までのため、今回はお振込み後のご利用開始になります。</p>' : ""}<div class="big">${PRICE.toLocaleString()}円</div>${bank}
+  return page(`<div class="card"><h2>お振込みをお願いします</h2>${used && days ? '<p class="s">お試しは1回までのため、今回はお振込み後のご利用開始になります。</p>' : ""}<div class="big">${(a.promo ? PROMO_PRICE : PRICE).toLocaleString()}円${a.promo ? '<span class="s">(初月・リポスト割)</span>' : ""}</div>${bank}
 <p>入金を確認でき次第、${esc(a.email)} にライセンスキーをお送りします。</p></div>`);
 }
 
@@ -466,7 +476,7 @@ async function lawPage(env) {
   const hide = "請求があった場合は遅滞なく開示します";
   const rows = [
     ["販売事業者", s.seller || "(準備中)"], ["所在地", s.address || hide], ["電話番号", s.phone || hide], ["メールアドレス", s.email || "(準備中)"],
-    ["販売価格", `月額 ${PRICE.toLocaleString()}円(税込)${trialDays(s) ? `。お申し込みから${trialDays(s)}日間は無料でお試しいただけます(お一人様1回)` : ""}`], ["商品代金以外の必要料金", "インターネット接続料金、Claude API の利用料(お客様のアカウントに直接請求されます)"],
+    ["販売価格", `月額 ${PRICE.toLocaleString()}円(税込)${trialDays(s) ? `。お申し込みから${trialDays(s)}日間は無料でお試しいただけます(お一人様1回)` : ""}${s.pay !== "note" ? `。紹介記事を #PR 付きで引用リポストした方は、初月のみ ${PROMO_PRICE.toLocaleString()}円` : ""}`], ["商品代金以外の必要料金", "インターネット接続料金、Claude API の利用料(お客様のアカウントに直接請求されます)"],
     ...(s.pay === "note" ? [
       ["支払方法", "note のメンバーシップ(note の決済方法に準じます)"], ["支払時期", "note のメンバーシップの規定に準じます(毎月)"], ["提供時期", "お申し込み後、画面にライセンスキーを表示します。継続はメンバー限定記事の合言葉で延長します"],
       ["返品・キャンセル", "デジタル商品の性質上、お支払い後の返金には応じかねます。note のメンバーシップを解約すれば、次の更新から終了します"],
@@ -501,6 +511,8 @@ async function adminPost(req, env, url) {
     const k = newKey();
     all[k] = { name: String(f.get("name") || "").slice(0, 40), email: String(f.get("email") || "").slice(0, 80), kana: String(f.get("kana") || "").slice(0, 40),
       until: addMonth(today), since: today, pays: [today], memo: "" };
+    const pr = repostUrl(f.get("promo"));
+    if (pr) all[k].promo = { type: "repost", url: pr, at: today };
     await putJSON(env, "licenses", all);
     const idx = Number(f.get("pending"));
     if (Number.isInteger(idx) && idx >= 0) {
@@ -538,6 +550,7 @@ async function adminPost(req, env, url) {
       l.pays.pop();
     } else if (act === "stop") l.stopped = !l.stopped;
     else if (act === "unbind") { delete l.inst; delete l.other; }
+    else if (act === "nopromo") delete l.promo; // 投稿が確認できなかったとき(消されていた・#PR がない など)
     else if (act === "delete") delete all[key];
     await putJSON(env, "licenses", all);
   }
@@ -556,12 +569,12 @@ async function adminPage(env, url) {
     const st = l.stopped ? '<span class="ng">停止中</span>' : d < 0 ? '<span class="ng">期限切れ</span>' : d <= 3 ? `<span class="ng">あと${d}日</span>` : `<span class="ok">あと${d}日</span>`;
     const btn = (act, label, cls = "") => `<form method="post" style="display:inline"${act === "delete" ? ` onsubmit="return confirm('このお客さんを削除しますか？(元に戻せません)')"` : ""}><input type="hidden" name="act" value="${act}"><input type="hidden" name="key" value="${esc(k)}"><button class="${cls}">${label}</button></form>`;
     return `<tr><td><b>${esc(l.name)}</b><br><span class="s">${esc(l.kana)}<br>${esc(l.email)}</span><br><span class="k">${esc(k)}</span></td>
-<td>${esc(l.until)}${l.trial ? ' <span class="s" style="background:#fff3dc;border-radius:8px;padding:1px 6px">お試し</span>' : ""}<br>${st}<br><span class="s">入金 ${(l.pays || []).length}回${l.seen ? `・最終利用 ${esc(l.seen)}` : ""}</span>${l.other ? `<br><span class="ng">⚠ 別の環境で使われそうになりました(${esc(l.other)})</span>` : ""}</td></tr>
-<tr><td colspan="2"><div class="row">${btn("extend", "入金確認 ＋1か月")}${btn("undo", "取り消し", "sub")}${btn("stop", l.stopped ? "再開" : "停止", "sub")}${l.inst ? btn("unbind", "環境の紐づけ解除", "sub") : ""}${btn("delete", "削除", "red")}</div></td></tr>`;
+<td>${esc(l.until)}${l.trial ? ' <span class="s" style="background:#fff3dc;border-radius:8px;padding:1px 6px">お試し</span>' : ""}<br>${st}<br><span class="s">入金 ${(l.pays || []).length}回${l.seen ? `・最終利用 ${esc(l.seen)}` : ""}・次回 ${priceFor(l).toLocaleString()}円</span>${l.promo ? `<br><a class="s" href="${esc(l.promo.url)}" target="_blank" rel="noopener">🔁 リポスト割の投稿を確認</a>` : ""}${l.other ? `<br><span class="ng">⚠ 別の環境で使われそうになりました(${esc(l.other)})</span>` : ""}</td></tr>
+<tr><td colspan="2"><div class="row">${btn("extend", "入金確認 ＋1か月")}${btn("undo", "取り消し", "sub")}${btn("stop", l.stopped ? "再開" : "停止", "sub")}${l.inst ? btn("unbind", "環境の紐づけ解除", "sub") : ""}${l.promo && !(l.pays || []).length ? btn("nopromo", "リポスト割を外す", "sub") : ""}${btn("delete", "削除", "red")}</div></td></tr>`;
   }).join("");
-  const pend = pending.map((a, i) => `<tr><td><b>${esc(a.name)}</b>(${esc(a.kana)})<br><span class="s">${esc(a.email)}・${esc(a.at)}</span></td><td>
+  const pend = pending.map((a, i) => `<tr><td><b>${esc(a.name)}</b>(${esc(a.kana)})<br><span class="s">${esc(a.email)}・${esc(a.at)}</span>${a.promo ? `<br><a class="s" href="${esc(a.promo.url)}" target="_blank" rel="noopener">🔁 リポスト割(${PROMO_PRICE.toLocaleString()}円)を確認</a>` : ""}</td><td>
 <form method="post" style="display:inline"><input type="hidden" name="act" value="issue"><input type="hidden" name="pending" value="${i}">
-<input type="hidden" name="name" value="${esc(a.name)}"><input type="hidden" name="email" value="${esc(a.email)}"><input type="hidden" name="kana" value="${esc(a.kana)}"><button>入金確認 → キー発行</button></form>
+<input type="hidden" name="name" value="${esc(a.name)}"><input type="hidden" name="email" value="${esc(a.email)}"><input type="hidden" name="kana" value="${esc(a.kana)}"><input type="hidden" name="promo" value="${esc(a.promo?.url || "")}"><button>入金確認 → キー発行</button></form>
 <form method="post" style="display:inline"><input type="hidden" name="act" value="drop"><input type="hidden" name="pending" value="${i}"><button class="red">削除</button></form></td></tr>`).join("");
   const nl = fresh && all[fresh];
   const mail = nl ? `${nl.name} 様\n\nお振込みを確認しました。ありがとうございます。\nライセンスキーは次のとおりです(ご利用期限: ${nl.until})。\n\n${fresh}\n\n導入マニュアルの「CONFIG」に、次の1行を足してください。\nLICENSE_KEY=${fresh}\n\n${s.seller || ""}` : "";
